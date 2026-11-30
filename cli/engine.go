@@ -61,6 +61,8 @@ func runEngine(job engineJob) int {
 	var code int
 	var err error
 	if inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
+		// The Build's commands run with one fixed noninteractive default (docs/configuration.md).
+		s.Env = noninteractiveBuildEnv(s.Env)
 		before := runResults(job.project)
 		defer func() { stampClaudeCode(job.project, before) }()
 	}

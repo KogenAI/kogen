@@ -38,6 +38,16 @@ For a test that fails now and then, rerun the failed tests in the same check, fo
 Start services such as databases yourself, and put what prepares them in `setup`.
 An invalid file is refused as `environment/project_config_invalid` with one `line <n>: <message>` per problem.
 
+### The command environment of a Build
+
+`kogen intent build`, `kogen intent resume` and `kogen intent resume-corrected` give their commands — the configured setup, fixers and checks and the builder's shell tool — one fixed noninteractive default for four variables of the environment Kogen inherited:
+
+- `FORCE_COLOR` is removed (setting it to `0` would trigger Node's conflict warning with `NO_COLOR`),
+- `NO_COLOR` is `1`,
+- `NPM_CONFIG_PROGRESS` and `npm_config_progress` are `false`.
+
+Whatever the parent process sets for these four variables, the Build's commands see these values, on a normal Build and on a resume alike. The rest of the inherited environment, including `PATH`, is passed through unchanged, and an assignment inside a command itself (for example `FORCE_COLOR=2 cmd`) keeps its own value. No setting, flag or environment variable changes this default.
+
 ### Updating dependencies when files are protected
 
 Dependency-only manifests and lockfiles can change in a Build while preserving checks and actual verification configuration. For example, `go.mod` and `go.sum` are ordinary dependency inputs; being consumed by a check is not grounds for protection. Do not add or remove paths from `protect` wholesale on that basis.
