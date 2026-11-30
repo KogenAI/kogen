@@ -43,6 +43,7 @@ Commands:
   resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest
   list                     List packages and Build attempts
   usage [run-id]          Explain local retained provider usage
+  export <run-id> --output <file>  Export a native run trace before cleanup
   inspect <run-id>         Inspect recorded Build evidence
   preflight <slug>         Observe read-only prerequisites
 

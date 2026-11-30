@@ -247,7 +247,7 @@ const limitText = "--limit must be a whole number from 1 to 100"
 func unknownOptionText(key string) string { return "unknown option '" + key + "'" }
 
 // commandPaths maps the answer kind of a read command to the command path named in its errors.
-var commandPaths = map[string]string{"intents": "intent list", "run": "intent inspect", "preflight": "intent preflight", "context": "context", "usage": "intent usage"}
+var commandPaths = map[string]string{"intents": "intent list", "run": "intent inspect", "preflight": "intent preflight", "context": "context", "usage": "intent usage", "export": "intent export"}
 
 // invalidArgument answers a refused argument: the detail names the command and what was wrong or expected.
 func invalidArgument(kind string, c object, text string) int {
@@ -288,6 +288,9 @@ func runNotFound(kind string, c object, detail string) int {
 func localRead(args []string) (bool, int) {
 	if len(args) > 1 && args[0] == "intent" && args[1] == "usage" {
 		return true, usageCommand(args[2:])
+	}
+	if len(args) > 1 && args[0] == "intent" && args[1] == "export" {
+		return true, exportCommand(args[2:])
 	}
 	if len(args) == 0 {
 		return false, 0
