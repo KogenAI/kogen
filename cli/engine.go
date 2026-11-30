@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/KogenAI/kogen-build/build"
@@ -57,7 +60,7 @@ func runEngine(job engineJob) int {
 	client := provider.NewClient(versionLine(job.root))
 	var code int
 	var err error
-	if inv.command == "build" || inv.command == "resume" {
+	if inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
 		before := runResults(job.project)
 		defer func() { stampClaudeCode(job.project, before) }()
 	}
@@ -84,12 +87,36 @@ func runEngine(job engineJob) int {
 			Project: job.project, ID: inv.slug})
 	case "recover":
 		code, err = build.Recover(s.Context(), s, build.RecoverInput{Project: job.project, ID: inv.slug, Output: job.output})
+	case "resume-corrected":
+		in := build.ResumeInput{Deps: build.Deps{Client: client, Tools: tools, External: externalExecutor},
+			Project: job.project, ID: inv.slug}
+		var plan build.CorrectionPlan
+		plan, err = in.PrepareCorrection(s.Context(), s)
+		if err == nil {
+			canonical, _ := json.Marshal(plan)
+			digest := fmt.Sprintf("%x", sha256.Sum256(canonical))
+			switch {
+			case inv.hash == "":
+				// The read-only observe form: the plan as one indented JSON object and its
+				// digest as one token outside it. The digest is the SHA-256 of the canonical
+				// JSON of the plan (json.Marshal), so a repeat on unchanged state prints it again.
+				indented, _ := json.MarshalIndent(plan, "", "  ")
+				fmt.Printf("%s\nplan sha256: %s\n", indented, digest)
+			case inv.hash != digest:
+				err = sys.Fail("candidate", "resume_refused", "Build "+inv.slug+": <plan-sha256> does not match the prepared correction plan; run kogen intent resume-corrected "+inv.slug+" again and use the digest it prints", 1)
+			default:
+				code, err = in.ExecuteCorrection(s.Context(), s, plan)
+			}
+		}
 	}
 	if err != nil {
 		// A cancellation that surfaces after the caller interrupted is that interrupt: exit
 		// 130/143/129, never an internal error (CLI-5).
 		if ie := s.Err(); ie != nil && errors.Is(err, context.Canceled) {
 			err = ie
+		}
+		if inv.command == "resume-corrected" {
+			return exitForPrefix(err, "kogen: ")
 		}
 		return exitFor(err)
 	}

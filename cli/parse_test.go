@@ -41,6 +41,7 @@ Commands:
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
   resume <build-id>         Continue a stopped Build in this checkout
+  resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest
   list                     List packages and Build attempts
   usage [run-id]          Explain local retained provider usage
   inspect <run-id>         Inspect recorded Build evidence
@@ -192,6 +193,8 @@ func TestParseGrammarCLI2(t *testing.T) {
 		{name: "hash too long", args: []string{"intent", "approve", "feature", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},
 		{name: "hash uppercase", args: []string{"intent", "approve", "feature", "ABCDEF"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},
 		{name: "hash non-hex", args: []string{"intent", "approve", "feature", "abcdeg"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},
+		{name: "resume-corrected missing build id", args: []string{"intent", "resume-corrected"}, msg: "kogen intent resume-corrected: missing <build-id>", page: "intent"},
+		{name: "resume-corrected malformed digest", args: []string{"intent", "resume-corrected", "1de86a76", "abc"}, msg: "kogen intent resume-corrected: <plan-sha256> must be 64 lowercase hex characters", page: "intent"},
 	}
 	for _, tt := range invalid {
 		t.Run(tt.name, func(t *testing.T) {
@@ -214,6 +217,34 @@ func TestResumeGrammar(t *testing.T) {
 	for _, args := range [][]string{{"intent", "resume"}, {"intent", "resume", "abc", "extra"}, {"intent", "resume", "abc", "--by", "other"}} {
 		if _, _, err := parse(args); err == nil {
 			t.Fatalf("accepted %v", args)
+		}
+	}
+}
+
+func TestResumeCorrectedGrammar(t *testing.T) {
+	digest := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	inv, _, err := parse([]string{"intent", "resume-corrected", "1de86a76"})
+	if err != nil || inv.command != "resume-corrected" || inv.slug != "1de86a76" || inv.hash != "" {
+		t.Fatalf("observe form: %+v %v", inv, err)
+	}
+	inv, _, err = parse([]string{"intent", "resume-corrected", "1de86a76", digest, "--project", "/checkout"})
+	if err != nil || inv.command != "resume-corrected" || inv.slug != "1de86a76" || inv.hash != digest || inv.project != "/checkout" {
+		t.Fatalf("execute form: %+v %v", inv, err)
+	}
+	for _, args := range [][]string{
+		{"intent", "resume-corrected"},
+		{"intent", "resume-corrected", "abc", "extra", "more"},
+		{"intent", "resume-corrected", "abc", "--by", "other"},
+	} {
+		if _, _, err := parse(args); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	// A malformed digest is a usage refusal: not 64 lowercase hex characters.
+	for _, bad := range []string{digest[:63], digest + "0", "ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789", digest[:63] + "g"} {
+		_, _, err := parse([]string{"intent", "resume-corrected", "1de86a76", bad})
+		if err == nil || err.msg != "kogen intent resume-corrected: <plan-sha256> must be 64 lowercase hex characters" {
+			t.Fatalf("digest %q: %v", bad, err)
 		}
 	}
 }
@@ -242,6 +273,7 @@ func TestParseRejectsEmptyPathOptions(t *testing.T) {
 	}{
 		{[]string{"intent", "shape", "demo", "request.md", "--project="}, "kogen intent shape: --project must not be empty"},
 		{[]string{"intent", "resume", "build-1", "--project", ""}, "kogen intent resume: --project must not be empty"},
+		{[]string{"intent", "resume-corrected", "build-1", "--project", ""}, "kogen intent resume-corrected: --project must not be empty"},
 		{[]string{"intent", "build", "demo", "--context="}, "kogen intent build: --context must not be empty"},
 		{[]string{"intent", "build", "demo", "--context", ""}, "kogen intent build: --context must not be empty"},
 		{[]string{"intent", "recover", "build-1", "--output="}, "kogen intent recover: --output must not be empty"},

@@ -152,6 +152,7 @@ landed <slug> 03c89ee0 (Build e9acffc6)
 
 A Build that stops says why in its last lines. After a provider failure, login expiry or interrupt, run `kogen intent resume <Build id>`.
 For a Build blocked by a protected-file contradiction, run `kogen intent recover <Build id> --output <new directory>`.
+For a Build that stopped as `no_progress`, correct the tree yourself, then run `kogen intent resume-corrected <Build id>` to read the correction plan and its SHA-256 digest; run it again with that digest to execute the correction (the original checks, a fresh independent review and one commit).
 Errors and their next commands: [troubleshooting.md](troubleshooting.md).
 
 ## 7. Records and removal

@@ -209,7 +209,11 @@ func readLine(s *sys.Session, r *bufio.Reader, what string) (string, error) {
 
 // exitFor prints a Kogen error line (CLI-6) and returns the exit code: 0, the error's exit,
 // the signal exit after an interrupt, or 70 for an internal failure.
-func exitFor(err error) int {
+func exitFor(err error) int { return exitForPrefix(err, "") }
+
+// exitForPrefix is exitFor with a prefix on the error line. The corrected-candidate continuation
+// prints its refusals as `kogen: <class>/<reason>: ...`, the structured refusal form of that command.
+func exitForPrefix(err error, prefix string) int {
 	if err == nil {
 		return 0
 	}
@@ -218,10 +222,10 @@ func exitFor(err error) int {
 		return in.ExitCode()
 	}
 	if e, ok := sys.AsError(err); ok {
-		fmt.Print(e.Render())
+		fmt.Print(prefix + e.Render())
 		return e.Exit
 	}
-	fmt.Printf("controller/internal_error: %s\n", strings.SplitN(err.Error(), "\n", 2)[0])
+	fmt.Printf("%scontroller/internal_error: %s\n", prefix, strings.SplitN(err.Error(), "\n", 2)[0])
 	return 70
 }
 

@@ -32,13 +32,15 @@ func TestZshDynamicWiring(t *testing.T) {
  words=(kogen provider login ''); CURRENT=4; PREFIX=''; _kogen
  words=(kogen context --j); CURRENT=3; PREFIX=--j; _kogen
  words=(kogen context --project ''); CURRENT=4; PREFIX=''; _kogen
+ words=(kogen intent re); CURRENT=3; PREFIX=re; _kogen
+ words=(kogen intent resume-corrected ''); CURRENT=4; PREFIX=''; _kogen
  `
 	cmd := exec.Command(zsh, "-f", "-c", script, "fixture", file)
 	out, e := cmd.CombinedOutput()
 	if e != nil {
 		t.Fatalf("%s: %v", out, e)
 	}
-	for _, want := range []string{"chatgpt", "supergrok", "opencode-go", "anthropic", "claude-code", "context", "fixture", "--json", "directory", "__complete build --project /selected checkout"} {
+	for _, want := range []string{"chatgpt", "supergrok", "opencode-go", "anthropic", "claude-code", "context", "fixture", "--json", "directory", "__complete build --project /selected checkout", "resume-corrected", "__complete resume-corrected"} {
 		if !strings.Contains(string(out), want) {
 			t.Fatalf("missing %q in %s", want, out)
 		}

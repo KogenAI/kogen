@@ -178,15 +178,18 @@ func TestRunCompletionDoesNotOpenPackages(t *testing.T) {
 	if e := syscall.Mkfifo(filepath.Join(root, "blocked-body"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	b, _ := json.Marshal(map[string][]object{"resume": {{"slug": "fixture", "run_id": "1234abcd", "checkout_id": c["id"], "state": "interrupted", "phase": "building", "resume_status": "requires_validation"}}})
+	run := object{"slug": "fixture", "run_id": "1234abcd", "checkout_id": c["id"], "state": "interrupted", "phase": "building", "resume_status": "requires_validation"}
+	b, _ := json.Marshal(map[string][]object{"resume": {run}})
 	os.WriteFile(filepath.Join(root, ".kogen/local/completion.json"), b, 0600)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLocalReadProcess$")
-	cmd.Env = append(os.Environ(), "KOGEN_LOCAL_ARGS="+`["__complete","resume","--project",`+strconv.Quote(root)+`]`)
-	out, e := cmd.CombinedOutput()
-	if e != nil || string(out) != "1234abcd\tfixture interrupted\n" {
-		t.Fatalf("%s: %v", out, e)
+	for _, op := range []string{"resume", "resume-corrected"} {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLocalReadProcess$")
+		cmd.Env = append(os.Environ(), "KOGEN_LOCAL_ARGS="+`["__complete","`+op+`","--project",`+strconv.Quote(root)+`]`)
+		out, e := cmd.CombinedOutput()
+		if e != nil || string(out) != "1234abcd\tfixture interrupted\n" {
+			t.Fatalf("%s: %s: %v", op, out, e)
+		}
 	}
 }
 
@@ -424,14 +427,16 @@ func TestResumeCompletionOffersOnlyResumableRunsInRunIDOrder(t *testing.T) {
 		reversed[len(runs)-1-i] = r
 	}
 	want := "aaaa0001\talpha build_blocked\nbbbb0002\tbeta build_blocked\ncccc0003\tgamma interrupted\n"
-	for name, input := range map[string][]object{"forward": runs, "reversed": reversed} {
-		got := captureStdout(t, func() {
-			if code := completeCandidates("resume", nil, input); code != 0 {
-				t.Fatal(name, code)
+	for _, op := range []string{"resume", "resume-corrected"} {
+		for name, input := range map[string][]object{"forward": runs, "reversed": reversed} {
+			got := captureStdout(t, func() {
+				if code := completeCandidates(op, nil, input); code != 0 {
+					t.Fatal(op, name, code)
+				}
+			})
+			if got != want {
+				t.Fatalf("%s %s input: got %q, want %q", op, name, got, want)
 			}
-		})
-		if got != want {
-			t.Fatalf("%s input: got %q, want %q", name, got, want)
 		}
 	}
 }

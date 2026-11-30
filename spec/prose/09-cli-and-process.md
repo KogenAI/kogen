@@ -18,6 +18,7 @@ kogen intent approve <slug> [<hash>] [--by <name>]
 kogen intent build <slug> [--context <file>]
 kogen intent recover <build-id> --output <directory>
 kogen intent resume <build-id>
+kogen intent resume-corrected <build-id> [<plan-sha256>]
 kogen provider login chatgpt
 kogen provider login supergrok
 kogen provider list
@@ -28,7 +29,7 @@ kogen help
 
 `intent` commands also take `--project <checkout>` (default: the working directory). The checkout read interfaces and their JSON errors are specified below.
 
-**CLI-2 — Grammar.** `--name value` or `--name=value`; options anywhere after the command path; the last repeated option wins; `--` ends options; `-h` is the only short option; a lone `-` is a positional. `--help` or `-h` after a command path prints that path's own help page (CLI-3), exit 0. `--version` prints the same version line as `kogen version` (CLI-10), exit 0. First match wins: `kogen` and `kogen help` print the top page and a group alone (`intent`, `provider`) its page (exit 0); otherwise `kogen help: unexpected argument '<token>'`, `kogen <group>: unknown command '<sub>'`, `kogen: unknown command '<x>'`, `kogen <path>: unknown option '<opt>'`, `kogen <path>: <opt> needs a value`, `kogen <path>: missing <name>`, `kogen <path>: unexpected argument '<arg>'`, `kogen provider <verb>: unknown provider '<p>' (supported: chatgpt, supergrok)`, `kogen intent approve: <hash> must be 6 to 64 lowercase hex characters`, `kogen intent refine: <sha256> must be 64 lowercase hex characters`. A usage error prints the message, an empty line and the page of the group meant (the top page outside groups), exit 2. Only fresh `intent build` accepts `--context`; every other command path, including resume, rejects it with ordinary unknown-option grammar. The file is resolved relative to the caller working directory, not `--project`; it is never stdin or command text. A missing `--project` directory is `environment/project_unavailable: <path>` (exit 3).
+**CLI-2 — Grammar.** `--name value` or `--name=value`; options anywhere after the command path; the last repeated option wins; `--` ends options; `-h` is the only short option; a lone `-` is a positional. `--help` or `-h` after a command path prints that path's own help page (CLI-3), exit 0. `--version` prints the same version line as `kogen version` (CLI-10), exit 0. First match wins: `kogen` and `kogen help` print the top page and a group alone (`intent`, `provider`) its page (exit 0); otherwise `kogen help: unexpected argument '<token>'`, `kogen <group>: unknown command '<sub>'`, `kogen: unknown command '<x>'`, `kogen <path>: unknown option '<opt>'`, `kogen <path>: <opt> needs a value`, `kogen <path>: missing <name>`, `kogen <path>: unexpected argument '<arg>'`, `kogen provider <verb>: unknown provider '<p>' (supported: chatgpt, supergrok)`, `kogen intent approve: <hash> must be 6 to 64 lowercase hex characters`, `kogen intent refine: <sha256> must be 64 lowercase hex characters`, `kogen intent resume-corrected: <plan-sha256> must be 64 lowercase hex characters`. A usage error prints the message, an empty line and the page of the group meant (the top page outside groups), exit 2. Only fresh `intent build` accepts `--context`; every other command path, including resume, rejects it with ordinary unknown-option grammar. The file is resolved relative to the caller working directory, not `--project`; it is never stdin or command text. A missing `--project` directory is `environment/project_unavailable: <path>` (exit 3).
 
 **CLI-3 — Help pages.** Byte-exact.
 
@@ -60,6 +61,7 @@ Commands:
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
   resume <build-id>         Continue a stopped Build in this checkout
+  resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest
   list                     List packages and Build attempts
   usage [run-id]          Explain local retained provider usage
   inspect <run-id>         Inspect recorded Build evidence
@@ -107,6 +109,19 @@ Logins belong to this machine, never to a repo.
 Scenarios: `features/09-cli-and-process.feature`. Model: `quint/run_control.qnt`.
 
 Explicit continuation uses `kogen intent resume <build-id> [--project <checkout>]`; it shares the Build's start path and repository lock (LOOP-10).
+
+A Build that stopped as `no_progress` also has the explicit corrected-candidate continuation
+`kogen intent resume-corrected <build-id> [<plan-sha256>] [--project <checkout>]` (CLI-1). Without the
+digest it is a read-only observation: it prints the correction plan as one indented JSON object and
+the full lowercase SHA-256 digest of the plan's canonical JSON as one token outside that object,
+and changes nothing (no run, provider request, check, checkout write or commit); a repeat on
+unchanged state prints the same digest. With the digest it recomputes the plan, refuses a malformed
+digest as a usage error (exit 2) and a different digest or changed native evidence with the
+structured `candidate/resume_refused` error before any run, model request or commit, and otherwise
+executes the correction under the ordinary Build lock: the original checks and a fresh independent
+review run again, no builder round starts, and one new commit holds the whole final diff against
+the start HEAD (the commit rule of chapter 07). Ordinary `resume` never switches to this command on
+a changed tree.
 
 Fresh Build diagnostic text is read once by `kogen` before any model request and kept as data, never interpolated into a shell command or argument list. The optional run field is `context: {text: <UTF-8 string>, source_path: <nonempty absolute source label>, sha256: <64 lowercase hex>}`; omission omits the field. `kogen` requires exactly those string fields, valid nonblank UTF-8 text of at most 262144 original bytes, and a matching SHA-256. Malformed data or any supplied context on a non-build command is `intent/context_unavailable` (exit 2) before effects. `kogen` never stats or rereads the label; a valid inaccessible label is usable. Invalid original UTF-8 is rejected at the CLI, not repaired.
 

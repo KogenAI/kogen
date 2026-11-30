@@ -40,6 +40,7 @@ Commands:
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
   resume <build-id>         Continue a stopped Build in this checkout
+  resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest
   list                     List packages and Build attempts
   usage [run-id]          Explain local retained provider usage
   inspect <run-id>         Inspect recorded Build evidence
@@ -97,19 +98,20 @@ type spec struct {
 }
 
 var leaves = map[string]spec{
-	"init":            {path: "init", command: "init", page: "top"},
-	"uninstall":       {path: "uninstall", command: "uninstall", page: "top"},
-	"version":         {path: "version", command: "version", page: "top"},
-	"intent shape":    {path: "intent shape", command: "shape", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<file|->"}},
-	"intent refine":   {path: "intent refine", command: "refine", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<sha256>", "<file|->"}},
-	"intent approve":  {path: "intent approve", command: "approve", page: "intent", options: []string{"project", "by"}, positional: []string{"<slug>", "<hash>"}, optional: 1},
-	"intent recover":  {path: "intent recover", command: "recover", page: "intent", options: []string{"project", "output"}, positional: []string{"<build-id>"}},
-	"intent resume":   {path: "intent resume", command: "resume", page: "intent", options: []string{"project"}, positional: []string{"<build-id>"}},
-	"intent build":    {path: "intent build", command: "build", page: "intent", options: []string{"project", "context"}, positional: []string{"<slug>"}},
-	"provider login":  {path: "provider login", command: "login", page: "provider", positional: []string{"<provider>"}, optional: 1},
-	"provider list":   {path: "provider list", command: "list", page: "provider", options: []string{"json"}},
-	"provider test":   {path: "provider test", command: "test", page: "provider", positional: []string{"<provider>"}},
-	"provider update": {path: "provider update", command: "update", page: "provider", positional: []string{"<provider>"}},
+	"init":                    {path: "init", command: "init", page: "top"},
+	"uninstall":               {path: "uninstall", command: "uninstall", page: "top"},
+	"version":                 {path: "version", command: "version", page: "top"},
+	"intent shape":            {path: "intent shape", command: "shape", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<file|->"}},
+	"intent refine":           {path: "intent refine", command: "refine", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<sha256>", "<file|->"}},
+	"intent approve":          {path: "intent approve", command: "approve", page: "intent", options: []string{"project", "by"}, positional: []string{"<slug>", "<hash>"}, optional: 1},
+	"intent recover":          {path: "intent recover", command: "recover", page: "intent", options: []string{"project", "output"}, positional: []string{"<build-id>"}},
+	"intent resume":           {path: "intent resume", command: "resume", page: "intent", options: []string{"project"}, positional: []string{"<build-id>"}},
+	"intent resume-corrected": {path: "intent resume-corrected", command: "resume-corrected", page: "intent", options: []string{"project"}, positional: []string{"<build-id>", "<plan-sha256>"}, optional: 1},
+	"intent build":            {path: "intent build", command: "build", page: "intent", options: []string{"project", "context"}, positional: []string{"<slug>"}},
+	"provider login":          {path: "provider login", command: "login", page: "provider", positional: []string{"<provider>"}, optional: 1},
+	"provider list":           {path: "provider list", command: "list", page: "provider", options: []string{"json"}},
+	"provider test":           {path: "provider test", command: "test", page: "provider", positional: []string{"<provider>"}},
+	"provider update":         {path: "provider update", command: "update", page: "provider", positional: []string{"<provider>"}},
 }
 
 // loginProviders are the names `kogen provider login <provider>` accepts.
@@ -248,6 +250,14 @@ func parse(args []string) (*invocation, string, *usageError) {
 		}
 	case "build", "resume", "recover":
 		inv.slug = pos[0]
+	case "resume-corrected":
+		inv.slug = pos[0]
+		if len(pos) == 2 {
+			if len(pos[1]) != 64 || !hashRe.MatchString(pos[1]) {
+				return fail("<plan-sha256> must be 64 lowercase hex characters")
+			}
+			inv.hash = pos[1]
+		}
 	case "approve":
 		inv.slug = pos[0]
 		if len(pos) == 2 {
@@ -348,8 +358,8 @@ func prepare(inv *invocation, root string) int {
 		}
 	}
 	switch inv.command {
-	case "shape", "refine", "approve", "build", "resume", "recover":
-		if inv.command != "resume" && inv.command != "recover" && (!slugRe.MatchString(inv.slug) || len(inv.slug) < 3 || len(inv.slug) > 48) {
+	case "shape", "refine", "approve", "build", "resume", "resume-corrected", "recover":
+		if inv.command != "resume" && inv.command != "resume-corrected" && inv.command != "recover" && (!slugRe.MatchString(inv.slug) || len(inv.slug) < 3 || len(inv.slug) > 48) {
 			return exitFor(sys.Fail("intent", "invalid_slug", "Slug must be 3 to 48 characters and use lowercase letters, digits and dashes.", 2))
 		}
 		job.project = cwd
@@ -373,7 +383,7 @@ func prepare(inv *invocation, root string) int {
 	case "init":
 		job.project = cwd
 	}
-	if inv.command == "shape" || inv.command == "refine" || inv.command == "build" || inv.command == "resume" {
+	if inv.command == "shape" || inv.command == "refine" || inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
 		if err := checkSeams(); err != nil {
 			return exitFor(err)
 		}

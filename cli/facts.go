@@ -462,7 +462,11 @@ func localRead(args []string) (bool, int) {
 	if kind == "complete" {
 		var m map[string][]object
 		if localJSON(filepath.Join(c["root"].(string), ".kogen/local/completion.json"), &m) == nil {
-			for _, r := range m[pos[0]] {
+			op := pos[0]
+			if op == "resume-corrected" {
+				op = "resume"
+			}
+			for _, r := range m[op] {
 				if validRun(r) && r["checkout_id"] == c["id"] {
 					runs = append(runs, r)
 				}
@@ -480,7 +484,7 @@ func localRead(args []string) (bool, int) {
 	}
 	packages := []object{}
 	// Run operations use only the fixed-size candidate index, never package bodies.
-	if kind != "complete" || (pos[0] != "resume" && pos[0] != "inspect" && pos[0] != "recover") {
+	if kind != "complete" || (pos[0] != "resume" && pos[0] != "resume-corrected" && pos[0] != "inspect" && pos[0] != "recover") {
 		packages = packageRows(c)
 	}
 	if kind == "complete" {
@@ -604,12 +608,15 @@ func packageRows(c object) []object {
 }
 func completeCandidates(op string, packages, runs []object) int {
 	candidates := []object{}
-	if op == "resume" || op == "inspect" || op == "recover" {
+	if op == "resume" || op == "resume-corrected" || op == "inspect" || op == "recover" {
 		for _, r := range runs {
 			if op == "recover" && r["state"] != "build_blocked" {
 				continue
 			}
 			if op == "resume" && (r["resume_status"] == "unsupported" || r["state"] == "landed" || r["state"] == "already_present") {
+				continue
+			}
+			if op == "resume-corrected" && (r["resume_status"] == "unsupported" || r["state"] == "landed" || r["state"] == "already_present") {
 				continue
 			}
 			candidates = append(candidates, object{"value": r["run_id"], "description": fmt.Sprint(r["slug"]) + " " + fmt.Sprint(r["state"])})
@@ -656,7 +663,7 @@ _kogen() {
     return
   fi
   if [[ $words[2] == intent ]] && (( CURRENT == 3 )); then
-    compadd shape refine approve build resume recover list inspect preflight usage
+    compadd shape refine approve build resume resume-corrected recover list inspect preflight usage
     return
   fi
   if [[ $words[CURRENT-1] == --project ]]; then _directories; return; fi
@@ -698,7 +705,7 @@ _kogen() {
       *) positionals+=("$word") ;;
     esac
   done
-  if (( $#positionals == 0 )) && [[ $op == (build|approve|refine|preflight|inspect|resume|recover) ]]; then
+  if (( $#positionals == 0 )) && [[ $op == (build|approve|refine|preflight|inspect|resume|resume-corrected|recover) ]]; then
     if [[ -n $project ]]; then
       candidates=("${(@f)$(kogen __complete $op --project "$project")}")
     else

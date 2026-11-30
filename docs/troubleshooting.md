@@ -75,7 +75,7 @@ candidate/recovery_unsupported: "<id>" is not a Build id; a Build id is 8 lowerc
 candidate/resume_unsupported: "<id>" is not a Build id; a Build id is 8 lowercase hexadecimal characters, such as 0a1b2c3d; kogen intent list lists Build attempts
 ```
 
-`kogen intent recover` and `kogen intent resume` take a Build id, not an Intent slug. Find the id:
+`kogen intent recover`, `kogen intent resume` and `kogen intent resume-corrected` take a Build id, not an Intent slug. Find the id:
 
 ```sh
 kogen intent list
