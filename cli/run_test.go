@@ -8,6 +8,18 @@ import (
 	"testing"
 )
 
+// canonicalDir resolves an existing directory's symlinks so an expected absolute path uses
+// the same spelling the runtime reports for its working directory. The filename is joined
+// afterwards so a deliberately absent target still produces the right error.
+func canonicalDir(t *testing.T, dir string) string {
+	t.Helper()
+	r, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 // runCaptured runs one invocation in this process and returns its exit code and stdout.
 func runCaptured(t *testing.T, args ...string) (int, string) {
 	t.Helper()
@@ -26,7 +38,7 @@ func runCaptured(t *testing.T, args ...string) (int, string) {
 }
 
 func TestRunRefusesBeforeAnythingStarts(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	wd, _ := os.Getwd()
 	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
@@ -67,7 +79,7 @@ func contextRefusal(t *testing.T, dir, file string) (int, string) {
 }
 
 func TestBuildContextRefusalNamesAbsolutePathWhenMissing(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	code, out := contextRefusal(t, dir, "absent.txt")
 	if want := "intent/context_unavailable: " + filepath.Join(dir, "absent.txt") + ": not found\n"; code != 2 || out != want {
 		t.Errorf("got %d %q, want 2 %q", code, out, want)
@@ -75,7 +87,7 @@ func TestBuildContextRefusalNamesAbsolutePathWhenMissing(t *testing.T) {
 }
 
 func TestBuildContextRefusalSaysNotARegularFile(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	if err := os.Mkdir(filepath.Join(dir, "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +98,7 @@ func TestBuildContextRefusalSaysNotARegularFile(t *testing.T) {
 }
 
 func TestBuildContextRefusalStatesTheByteLimit(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	if err := os.WriteFile(filepath.Join(dir, "big.txt"), []byte(strings.Repeat("x", 262145)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +109,7 @@ func TestBuildContextRefusalStatesTheByteLimit(t *testing.T) {
 }
 
 func TestBuildContextRefusalSeparatesBlankFromInvalidUtf8(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	for _, tt := range []struct {
 		name  string
 		data  []byte
@@ -118,7 +130,7 @@ func TestBuildContextRefusalSeparatesBlankFromInvalidUtf8(t *testing.T) {
 }
 
 func TestBuildContextAcceptsFileOfExactlyTheByteLimit(t *testing.T) {
-	dir := t.TempDir()
+	dir := canonicalDir(t, t.TempDir())
 	if err := os.WriteFile(filepath.Join(dir, "limit.txt"), []byte(strings.Repeat("x", 262144)), 0o600); err != nil {
 		t.Fatal(err)
 	}
