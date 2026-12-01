@@ -35,8 +35,7 @@ Run kogen <command> to see its subcommands and options.
 		{name: "intent page", args: []string{"intent"}, want: `Usage: kogen intent <command> <slug> [arguments] [options]
 
 Commands:
-  shape <slug> <file|->     Shape an Intent from a request file (- reads stdin)
-  refine <slug> <sha256> <file|->  Correct existing files; require fresh approval
+  shape <slug> <file|->     Shape an Intent or revise it with --revise (file - reads stdin)
   approve <slug> [<hash>]   Show the review card, or approve the Intent
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
@@ -51,6 +50,7 @@ Commands:
 Options:
   --project <checkout>  Project checkout (default: current directory)
   --by <name>           Approver (default: your Git identity)
+  --revise <sha256>     Shape only: revise the exact existing ready package
   --context <file>      Fresh Build diagnostic data only (not resume)
   --output <directory>  Recover only: NEW directory outside the checkout (required)
 `},
@@ -98,7 +98,7 @@ func TestParseCommandTreeCLI1(t *testing.T) {
 		want invocation
 	}{
 		{name: "init", args: []string{"init"}, want: invocation{command: "init"}},
-		{name: "refine", args: []string{"intent", "refine", "feature", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request.md"}, want: invocation{command: "refine", slug: "feature", hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", file: "request.md"}},
+		{name: "shape revision", args: []string{"intent", "shape", "feature", "request.md", "--revise", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, want: invocation{command: "shape", slug: "feature", hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", file: "request.md"}},
 		{name: "shape", args: []string{"intent", "shape", "feature", "request.md"}, want: invocation{command: "shape", slug: "feature", file: "request.md"}},
 		{name: "approve without optional hash", args: []string{"intent", "approve", "feature"}, want: invocation{command: "approve", slug: "feature"}},
 		{name: "approve with optional hash", args: []string{"intent", "approve", "feature", "abcdef"}, want: invocation{command: "approve", slug: "feature", hash: "abcdef"}},
@@ -189,7 +189,9 @@ func TestParseGrammarCLI2(t *testing.T) {
 		{name: "update missing provider", args: []string{"provider", "update"}, msg: "kogen provider update: missing <provider>", page: "provider"},
 		{name: "update unknown provider", args: []string{"provider", "update", "chatgpt"}, msg: "kogen provider update: unknown provider 'chatgpt' (only claude-code updates)", page: "provider"},
 		{name: "unknown provider", args: []string{"provider", "login", "grok"}, msg: "kogen provider login: unknown provider 'grok' (supported: chatgpt, supergrok, opencode-go, anthropic, claude-code, openai-compatible)", page: "provider"},
-		{name: "refine needs full hash", args: []string{"intent", "refine", "feature", "abcdef", "-"}, msg: "kogen intent refine: <sha256> must be 64 lowercase hex characters", page: "intent"},
+		{name: "revision needs full hash", args: []string{"intent", "shape", "feature", "-", "--revise", "abcdef"}, msg: "kogen intent shape: --revise must be 64 lowercase hex characters", page: "intent"},
+		{name: "revision rejects uppercase hash", args: []string{"intent", "shape", "feature", "-", "--revise", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}, msg: "kogen intent shape: --revise must be 64 lowercase hex characters", page: "intent"},
+		{name: "standalone refine removed", args: []string{"intent", "refine"}, msg: "kogen intent: unknown command 'refine'", page: "intent"},
 		{name: "hash too short", args: []string{"intent", "approve", "feature", "abcde"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},
 		{name: "hash too long", args: []string{"intent", "approve", "feature", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},
 		{name: "hash uppercase", args: []string{"intent", "approve", "feature", "ABCDEF"}, msg: "kogen intent approve: <hash> must be 6 to 64 lowercase hex characters", page: "intent"},

@@ -13,8 +13,7 @@ kogen intent export <run-id> --output <file> [--project <checkout>]
 kogen intent inspect <run-id> [--json]
 kogen intent preflight <slug> [--json]
 kogen init
-kogen intent shape <slug> <file|->
-kogen intent refine <slug> <sha256> <file|->
+kogen intent shape <slug> <file|-> [--revise <sha256>]
 kogen intent approve <slug> [<hash>] [--by <name>]
 kogen intent build <slug> [--context <file>]
 kogen intent recover <build-id> --output <directory>
@@ -30,7 +29,7 @@ kogen help
 
 `intent` commands also take `--project <checkout>` (default: the working directory). The checkout read interfaces and their JSON errors are specified below.
 
-**CLI-2 — Grammar.** `--name value` or `--name=value`; options anywhere after the command path; the last repeated option wins; `--` ends options; `-h` is the only short option; a lone `-` is a positional. `--help` or `-h` after a command path prints that path's own help page (CLI-3), exit 0. `--version` prints the same version line as `kogen version` (CLI-10), exit 0. First match wins: `kogen` and `kogen help` print the top page and a group alone (`intent`, `provider`) its page (exit 0); otherwise `kogen help: unexpected argument '<token>'`, `kogen <group>: unknown command '<sub>'`, `kogen: unknown command '<x>'`, `kogen <path>: unknown option '<opt>'`, `kogen <path>: <opt> needs a value`, `kogen <path>: missing <name>`, `kogen <path>: unexpected argument '<arg>'`, `kogen provider <verb>: unknown provider '<p>' (supported: chatgpt, supergrok)`, `kogen intent approve: <hash> must be 6 to 64 lowercase hex characters`, `kogen intent refine: <sha256> must be 64 lowercase hex characters`, `kogen intent resume-corrected: <plan-sha256> must be 64 lowercase hex characters`. A usage error prints the message, an empty line and the page of the group meant (the top page outside groups), exit 2. Only fresh `intent build` accepts `--context`; every other command path, including resume, rejects it with ordinary unknown-option grammar. The file is resolved relative to the caller working directory, not `--project`; it is never stdin or command text. A missing `--project` directory is `environment/project_unavailable: <path>` (exit 3).
+**CLI-2 — Grammar.** `--name value` or `--name=value`; options anywhere after the command path; the last repeated option wins; `--` ends options; `-h` is the only short option; a lone `-` is a positional. `--help` or `-h` after a command path prints that path's own help page (CLI-3), exit 0. `--version` prints the same version line as `kogen version` (CLI-10), exit 0. First match wins: `kogen` and `kogen help` print the top page and a group alone (`intent`, `provider`) its page (exit 0); otherwise `kogen help: unexpected argument '<token>'`, `kogen <group>: unknown command '<sub>'`, `kogen: unknown command '<x>'`, `kogen <path>: unknown option '<opt>'`, `kogen <path>: <opt> needs a value`, `kogen <path>: missing <name>`, `kogen <path>: unexpected argument '<arg>'`, `kogen provider <verb>: unknown provider '<p>' (supported: chatgpt, supergrok)`, `kogen intent approve: <hash> must be 6 to 64 lowercase hex characters`, `kogen intent shape: --revise must be 64 lowercase hex characters`, `kogen intent resume-corrected: <plan-sha256> must be 64 lowercase hex characters`. A usage error prints the message, an empty line and the page of the group meant (the top page outside groups), exit 2. Only fresh `intent build` accepts `--context`; every other command path, including resume, rejects it with ordinary unknown-option grammar. The file is resolved relative to the caller working directory, not `--project`; it is never stdin or command text. A missing `--project` directory is `environment/project_unavailable: <path>` (exit 3).
 
 **CLI-3 — Help pages.** Byte-exact.
 
@@ -56,8 +55,7 @@ Run kogen <command> to see its subcommands and options.
 Usage: kogen intent <command> <slug> [arguments] [options]
 
 Commands:
-  shape <slug> <file|->     Shape an Intent from a request file (- reads stdin)
-  refine <slug> <sha256> <file|->  Correct existing files; require fresh approval
+  shape <slug> <file|->     Shape an Intent or revise it with --revise (file - reads stdin)
   approve <slug> [<hash>]   Show the review card, or approve the Intent
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
@@ -72,6 +70,7 @@ Commands:
 Options:
   --project <checkout>  Project checkout (default: current directory)
   --by <name>           Approver (default: your Git identity)
+  --revise <sha256>     Shape only: revise the exact existing ready package
   --context <file>      Fresh Build diagnostic data only (not resume)
   --output <directory>  Recover only: NEW directory outside the checkout (required)
 ```
@@ -137,5 +136,4 @@ metadata is ignored private integration evidence, not checkpoint authority.
 The usage subcommand is a separate bounded history scan with human and version 1 JSON output, exact filters, grouping and lineage. Its full interface and uncertainty rules are maintained in [usage.md](../../docs/usage.md); context and completion never start that scan.
 
 `intent recover <build-id> --output <directory> [--project <checkout>]` is the explicit
-LOOP-7 preservation/implementation-cleanup command, not resume, approval or automatic
-Refine. Help and standalone completion expose `recover` and its required output directory.
+LOOP-7 preservation and implementation-cleanup command. The caller resumes, approves or revises separately. Help and standalone completion expose `recover` and its required output directory.

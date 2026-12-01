@@ -110,8 +110,8 @@ Scenarios: 5 (4 fail now, 1 pass now)
 Next: kogen intent approve <slug>
 ```
 
-If the model needs a decision, it prints numbered questions; answer with `printf '1: a\n' | kogen intent shape <slug> -`.
-To correct a ready Intent, run `kogen intent refine <slug> <sha256> <correction-file>`.
+With native Shape, if the model needs a decision, it prints numbered questions; answer with `printf '1: a\n' | kogen intent shape <slug> -`. An external `executor: claude-code` cannot resume numbered-answer custody: Kogen preserves the checkpoint and returns `shape/question_custody_external_unresumable`. Use native Shape to continue that checkpoint.
+To revise a ready Intent, copy the full SHA-256 from its review card and run `kogen intent shape <slug> <correction-file> --revise <sha256>`. Pending questions must be answered first. A changed revision needs a fresh exact approval.
 
 If Shape refuses with `shape/protected_conflict`, follow the [protected dependency update handoff](configuration.md#updating-dependencies-when-files-are-protected).
 

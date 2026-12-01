@@ -73,10 +73,7 @@ func runEngine(job engineJob) int {
 			printReadiness(s, job.root, s.Cwd)
 		}
 	case "shape":
-		code, err = shape.Shape(s.Context(), s, shape.ShapeInput{Project: job.project, Slug: inv.slug,
-			Request: job.request, RequestPath: job.requestPath, Tools: tools, InstallRoot: job.root, Client: client, External: externalExecutor})
-	case "refine":
-		code, err = shape.Refine(s.Context(), s, shape.RefineInput{Project: job.project, Slug: inv.slug, Hash: inv.hash,
+		code, err = shape.Shape(s.Context(), s, shape.ShapeInput{Project: job.project, Slug: inv.slug, Revise: inv.hash,
 			Request: job.request, RequestPath: job.requestPath, Tools: tools, InstallRoot: job.root, Client: client, External: externalExecutor})
 	case "approve":
 		code, err = shape.Approve(s.Context(), s, shape.ApproveInput{Project: job.project, Slug: inv.slug,

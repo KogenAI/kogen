@@ -71,9 +71,9 @@ Feature: Shaping
 
   @SHP-11 @CLI-1 @model:shaping
   Scenario: A targeted correction reuses exact original evidence and still requires approval
-    Given the Intent "is-even" from fixture "is-even" is approved
-    And the fake ChatGPT server plays script "refine-title"
-    When the caller refines "is-even" with its current baseline and stdin:
+    Given the Intent "is-even" from fixture "is-even-prefixed" is approved
+    And the fake ChatGPT server plays script "revise-title"
+    When the caller revises "is-even" with its current baseline and stdin:
       """
       Clarify the existing title only.
       """
@@ -81,7 +81,7 @@ Feature: Shaping
     And stdout contains "refined is-even"
     And the file ".kogen/intents/is-even/intent.md" contains "# Clarify the is-even helper"
     And the file ".kogen/intents/is-even/acceptance.feature" is unchanged
-    And the file "features/steps/is_even_steps.js" is unchanged
+    And the file "features/steps/is-even__steps.js" is unchanged
     And the file ".kogen/local/approvals/is-even.json" does not exist
     And request 1 offers exactly the tools "read_file, list_files, search_text, probe, documentation, submit_refinement"
     And the original refinement readiness receipt has status "hit"
@@ -96,9 +96,9 @@ Feature: Shaping
 
   @SHP-11 @model:shaping
   Scenario: A narrow lint correction retains earlier proposed artifact edits in the same run
-    Given the Intent "is-even" from fixture "is-even" is approved
-    And the fake ChatGPT server plays script "refine-narrow-retry"
-    When the caller refines "is-even" with its current baseline and stdin:
+    Given the Intent "is-even" from fixture "is-even-prefixed" is approved
+    And the fake ChatGPT server plays script "revise-narrow-retry"
+    When the caller revises "is-even" with its current baseline and stdin:
       """
       Correct the existing title and feature heading; retain both changes when fixing lint.
       """
@@ -106,7 +106,7 @@ Feature: Shaping
     And stdout contains "refined is-even"
     And the file ".kogen/intents/is-even/intent.md" contains "# Clarify the is-even helper"
     And the file ".kogen/intents/is-even/acceptance.feature" contains "Feature: Corrected is_even"
-    And the file "features/steps/is_even_steps.js" is unchanged
+    And the file "features/steps/is-even__steps.js" is unchanged
     And the file ".kogen/local/approvals/is-even.json" does not exist
     And request 2 contains "must end with"
     When the caller runs "kogen intent build is-even"
@@ -115,9 +115,9 @@ Feature: Shaping
 
   @SHP-11 @AUT-2 @model:shaping
   Scenario: Correcting an approved package revokes approval and requires a fresh exact approval
-    Given the Intent "is-even" from fixture "is-even" is approved
-    And the fake ChatGPT server plays script "refine-title"
-    When the caller refines "is-even" with its current baseline and stdin:
+    Given the Intent "is-even" from fixture "is-even-prefixed" is approved
+    And the fake ChatGPT server plays script "revise-title"
+    When the caller revises "is-even" with its current baseline and stdin:
       """
       Clarify the existing title only.
       """
@@ -125,7 +125,7 @@ Feature: Shaping
     And stdout contains "refined is-even"
     And the file ".kogen/intents/is-even/intent.md" contains "# Clarify the is-even helper"
     And the file ".kogen/intents/is-even/acceptance.feature" is unchanged
-    And the file "features/steps/is_even_steps.js" is unchanged
+    And the file "features/steps/is-even__steps.js" is unchanged
     And the file ".kogen/local/approvals/is-even.json" does not exist
     When the caller runs "kogen intent build is-even"
     Then the exit code is 5
@@ -135,16 +135,16 @@ Feature: Shaping
     And stdout contains "approved is-even"
 
   @SHP-11 @model:shaping
-  Scenario: An unsupported correction preserves the ready draft
+  Scenario: A protected shared step file correction preserves the ready draft
     Given the Intent "is-even" from fixture "is-even" is shaped
-    And the fake ChatGPT server plays script "refine-constraint"
-    When the caller refines "is-even" with its current baseline and stdin:
+    And the fake ChatGPT server plays script "revise-constraint"
+    When the caller revises "is-even" with its current baseline and stdin:
       """
-      Add a new step file to this draft.
+      Change the shared tracked step file features/steps/is_even_steps.js.
       """
     Then the exit code is 1
     And stdout contains "shape/refinement_constraint"
-    And stdout contains "This correction needs a new step file"
+    And stdout contains "This correction cannot change a shared or tracked step file"
     And the file ".kogen/intents/is-even/intent.md" is unchanged
     And the file ".kogen/intents/is-even/acceptance.feature" is unchanged
     And the file ".kogen/local/approvals/is-even.json" does not exist

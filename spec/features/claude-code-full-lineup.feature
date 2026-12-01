@@ -68,7 +68,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: A fresh reviewer receives authority and candidate but no builder transcript or claims
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-build-review" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -89,7 +89,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Red reviewer verification returns failures to the same reviewer session
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-repair-red" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -108,7 +108,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: A blocking reviewer verdict stops candidate/review_blocked with edits preserved
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-blocking" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -124,7 +124,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Missing and malformed structured review verdicts stop without a commit
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-missing" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -184,7 +184,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Non-subscription Review auth stops executor/auth_refused without fallback
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-apikey" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -222,7 +222,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Reviewer protected tool writes are prevented and protected Bash writes are detected
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-protected" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -234,7 +234,7 @@ Feature: Claude Code serves a complete independent lineup
 
 
   @LOOP-14 @LOOP-15 @SET-14 @SHP-11
-  Scenario: A Shape or Refine checkout index or HEAD mutation stops before publication
+  Scenario: A Shape or Shape revision checkout index or HEAD mutation stops before publication
     Given the project config sets "models.shape" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And a fake claude with script "lineup-shape-head" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
@@ -251,8 +251,8 @@ Feature: Claude Code serves a complete independent lineup
       Add calc.is_even(n). Non-integers raise TypeError.
       """
     Then the exit code is 0
-    Given a fake claude with script "lineup-refine-index" is installed as Kogen's Claude Code
-    When the caller refines "is-even" with its current baseline and stdin:
+    Given a fake claude with script "lineup-revise-index" is installed as Kogen's Claude Code
+    When the caller revises "is-even" with its current baseline and stdin:
       """
       Clarify the existing title only.
       """
@@ -284,7 +284,7 @@ Feature: Claude Code serves a complete independent lineup
 
 
   @LOOP-14 @LOOP-15 @SET-14
-  Scenario: Shape questions retain numbered CLI answers and start a fresh subsequent session
+  Scenario: Shape refuses an unsupported external continuation and keeps the numbered question checkpoint
     Given the project config sets "models.shape" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And a fake claude with script "lineup-shape-questions" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
@@ -297,26 +297,30 @@ Feature: Claude Code serves a complete independent lineup
     And stdout contains "1. How should the result be presented to the user?"
     And stdout contains "a) show a text label"
     And no Intent named is-even exists
+    And fake claude role "shape" ran 1 invocation
+    And the file ".kogen/local/shaping/is-even/state.json" is saved as a baseline
+    And the file ".kogen/local/shaping/is-even/questions.json" is saved as a baseline
     When the caller runs "kogen intent shape is-even -" with stdin:
       """
       1: a
       """
-    Then the exit code is 0
-    And fake claude role "shape" ran 3 invocations
-    And fake claude role "shape" invocation 2 started a session of its own
-    And fake claude role "shape" invocation 3 resumed the session of its invocation 2
-    And fake claude role "shape" invocation 2 received a prompt containing "raise TypeError"
-    And the fake claude roles used 2 distinct sessions
+    Then the exit code is 1
+    And stdout contains "shape/question_custody_external_unresumable"
+    And stdout contains "Keep this checkpoint"
+    And the file ".kogen/local/shaping/is-even/state.json" is unchanged
+    And the file ".kogen/local/shaping/is-even/questions.json" is unchanged
+    And no Intent named is-even exists
+    And fake claude role "shape" ran 1 invocation
     And the fake ChatGPT server received 0 requests
 
 
   @LOOP-14 @LOOP-15 @SET-14 @SHP-11
-  Scenario: Refine publishes only owned permitted corrections and revokes approval only on success
+  Scenario: Shape revision publishes only owned permitted corrections and revokes approval only on success
     Given the project config sets "models.shape" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
-    And a fake claude with script "lineup-refine-title" is installed as Kogen's Claude Code
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
+    And a fake claude with script "lineup-revise-title" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
-    When the caller refines "is-even" with its current baseline and stdin:
+    When the caller revises "is-even" with its current baseline and stdin:
       """
       Clarify the existing title only.
       """
@@ -324,7 +328,7 @@ Feature: Claude Code serves a complete independent lineup
     And stdout contains "refined is-even"
     And the file ".kogen/intents/is-even/intent.md" contains "# Clarify the is-even helper"
     And the file ".kogen/intents/is-even/acceptance.feature" is unchanged
-    And the file "features/steps/is_even_steps.js" is unchanged
+    And the file "features/steps/is-even__steps.js" is unchanged
     And the file ".kogen/local/approvals/is-even.json" does not exist
     And fake claude role "shape" ran 2 invocations
     And fake claude role "shape" invocation 2 resumed the session of its invocation 1
@@ -332,14 +336,14 @@ Feature: Claude Code serves a complete independent lineup
 
 
   @LOOP-14 @LOOP-15 @SET-14 @SHP-11
-  Scenario: Refused or failed Refine preserves the package approval source HEAD and index
+  Scenario: Refused or failed revision preserves the package approval source HEAD and index
     Given the project config sets "models.shape" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
-    And a fake claude with script "lineup-refine-constraint" is installed as Kogen's Claude Code
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
+    And a fake claude with script "lineup-revise-constraint" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
-    When the caller refines "is-even" with its current baseline and stdin:
+    When the caller revises "is-even" with its current baseline and stdin:
       """
-      Add a new step file to this draft.
+      Change the shared tracked step file features/steps/is_even_steps.js.
       """
     Then the exit code is 1
     And stdout contains "shape/refinement_constraint"
@@ -355,7 +359,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Every hash-bound review source part is delivered completely before approval
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-big" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -370,7 +374,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Changed custody stops safely and candidate README is not review authority
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-tamper" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -389,7 +393,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: External round caps preserve the candidate and do not restart another role
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-red-forever" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -405,7 +409,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: External Review checkpoint resume is refused without mutation or inference
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-review-blocking" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
@@ -424,7 +428,7 @@ Feature: Claude Code serves a complete independent lineup
   Scenario: Per-role version session model auth rounds and harness usage remain inspectable
     Given the project config sets "models.build" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
     And the project config sets "models.review" to "{executor: claude-code, model: claude-opus-5-5, effort: high}"
-    And the Intent "is-even" from fixture "is-even" is approved
+    And the Intent "is-even" from fixture "is-even-prefixed" is approved
     And a fake claude with script "lineup-build-review" is installed as Kogen's Claude Code
     And the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"

@@ -1,5 +1,5 @@
-github.com/KogenAI/kogen-build v0.0.0-20261130135139-32ab28edf531 h1:X+DpXD6ZpK7H1zNnf6DlKv60OWuwidZQCUm72LySPfc=
-github.com/KogenAI/kogen-build v0.0.0-20261130135139-32ab28edf531/go.mod h1:VStS0N3K6SuZLV7+2irR3wzxCrcuax1/95X2TUyhoQ0=
+github.com/KogenAI/kogen-build v0.0.0-20261130213054-f1eed99b19bf h1:ctarbdcDiQmAitNDN76TAnVPXEH6Z2O58pRf5gBv3P0=
+github.com/KogenAI/kogen-build v0.0.0-20261130213054-f1eed99b19bf/go.mod h1:VStS0N3K6SuZLV7+2irR3wzxCrcuax1/95X2TUyhoQ0=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261126061203-c7baef4a8e89 h1:Zyhzu11TwjIoqvP6obaEQ54o7Amd3N3GD13+RJBRkvk=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261126061203-c7baef4a8e89/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
 github.com/KogenAI/kogen-executor v0.0.0-20261125004010-a9c81c0ca1dd h1:3rSNbQ1o6rNg5+k54cuJOrUmfZYyd8mm33ccFI2p3XI=
@@ -8,8 +8,8 @@ github.com/KogenAI/kogen-review v0.0.0-20261127133902-ef39f4fce152 h1:t371OK4YAf
 github.com/KogenAI/kogen-review v0.0.0-20261127133902-ef39f4fce152/go.mod h1:YLmmnKXgutXlKe9QvAxja/wiXim9r1kByzbBb/MzyjE=
 github.com/KogenAI/kogen-setup v0.0.0-20261125011042-1142707f6ab3 h1:DhPBnGHIX6c/5RrnM+CkwOOK8MGO/lIUTn22gfThV4g=
 github.com/KogenAI/kogen-setup v0.0.0-20261125011042-1142707f6ab3/go.mod h1:roMz4ULqqdGEIzmweIZxRjM+Fkk5YjtJYdnUbY5l+xg=
-github.com/KogenAI/kogen-shaping v0.0.0-20261124024815-aac5e7292db2 h1:yrK6Tcb0z00izqvHZQX5txIFpLn4YxbnVvIula4kJx4=
-github.com/KogenAI/kogen-shaping v0.0.0-20261124024815-aac5e7292db2/go.mod h1:KV3s7Hb968LMbMcHwFO/4kzOMgqGT3+6adP5i5LhHVc=
+github.com/KogenAI/kogen-shaping v0.0.0-20261201101215-a752369ecbff h1:tRkSDKz5Lzh1qdlbZPwyr1ZFHB30ehic5r/gKlRvKEw=
+github.com/KogenAI/kogen-shaping v0.0.0-20261201101215-a752369ecbff/go.mod h1:cBqiVtuZUBCMq3gwKTffSg/yLLd2vf3IiS4o7jZGmU0=
 github.com/KogenAI/kogen-verification v0.0.0-20261125011210-2ea749d7e799 h1:Dfgl0Z3e1yGf3Dc6tA5pqEXHDej+8et88rKeJCnFF34=
 github.com/KogenAI/kogen-verification v0.0.0-20261125011210-2ea749d7e799/go.mod h1:b3TIpodtSQnpvmfgd8lXd5PtiNNn4Y/fQM+IsTj8tQA=
 golang.org/x/text v0.43.0 h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=

@@ -13,13 +13,13 @@ const ROOT = path.resolve(__dirname, '../..');
 const GUIDE = path.join(ROOT, 'docs/getting-started.md');
 const README = path.join(ROOT, 'README.md');
 const HEADINGS = ['1. Install', '2. Check', '3. Log in', '4. Initialise', '5. Shape', '6. Revise', '7. Approve', '8. Build', '9. Where records live'];
-const REQUIRED_PATHS = ['version', 'doctor', 'provider login', 'provider list', 'init', 'intent shape', 'intent refine', 'intent approve', 'intent build', 'intent recover', 'intent resume', 'uninstall'];
+const REQUIRED_PATHS = ['version', 'doctor', 'provider login', 'provider list', 'init', 'intent shape', 'intent approve', 'intent build', 'intent recover', 'intent resume', 'uninstall'];
 const GIT_FIX = "run this inside your project's repository (cd <repo>), or git init to start a new one";
 const CONFIG_FIX = 'in your project, run kogen init';
 const REQUIRED_TEXT = ['install-kogen.sh', 'packaging/install.sh', 'build_blocked', '.kogen/local/', GIT_FIX, CONFIG_FIX, 'home directory'];
 const OUTPUT_COMMAND = {
   version: 'version', 'doctor-outside-repo': 'doctor', 'doctor-before-init': 'doctor', 'provider-list': 'provider list', init: 'init',
-  'doctor-after-init': 'doctor', 'shape-questions': 'intent shape', 'shape-ready': 'intent shape', refine: 'intent refine',
+  'doctor-after-init': 'doctor', 'shape-questions': 'intent shape', 'shape-ready': 'intent shape', refine: 'intent shape',
   'approve-card': 'intent approve', approve: 'intent approve', build: 'intent build',
 };
 
@@ -206,7 +206,7 @@ async function runJourney() {
   fs.writeFileSync(correction, 'Rename the feature to Greeting feature, keeping the scenario and the steps.\n');
   const ft = `${DIR}/acceptance.feature`;
   server.setScript([Hh.fn('read_file', { path: ft }), Hh.fn('submit_refinement', { files: [{ path: ft, content: featureText('Greeting feature') }] })]);
-  await step('refine', ['intent', 'refine', SLUG, hashOf(first.out), correction], 0);
+  await step('refine', ['intent', 'shape', SLUG, correction, '--revise', hashOf(first.out)], 0);
 
   const card = await step('approve-card', ['intent', 'approve', SLUG], 5);
   await step('approve', ['intent', 'approve', SLUG, hashOf(card.out)], 0);
@@ -261,14 +261,14 @@ function doctorLine(out, check) {
 
 // ------------------------------------------------------------------ controls
 
-const LEAVES = { version: [], doctor: ['project', 'quick', 'json'], init: [], uninstall: [], 'provider login': [], 'provider list': ['json'], 'intent shape': ['project'], 'intent refine': ['project'], 'intent approve': ['project', 'by'], 'intent build': ['project', 'context'], 'intent recover': ['project', 'output'], 'intent resume': ['project'] };
+const LEAVES = { version: [], doctor: ['project', 'quick', 'json'], init: [], uninstall: [], 'provider login': [], 'provider list': ['json'], 'intent shape': ['project', 'revise'], 'intent approve': ['project', 'by'], 'intent build': ['project', 'context'], 'intent recover': ['project', 'output'], 'intent resume': ['project'] };
 const stubValidate = async t => {
   const p = cmdPath(t);
   if (!Object.hasOwn(LEAVES, p)) return `unknown command ${p}`;
   for (const x of t) if (x.startsWith('--') && x !== '--help' && !LEAVES[p].includes(x.slice(2).split('=')[0])) return `unknown option ${x}`;
   return null;
 };
-const STUB_COMMAND = { version: 'kogen version', 'doctor-outside-repo': 'kogen doctor', 'doctor-before-init': 'kogen doctor', 'provider-list': 'kogen provider list', init: 'kogen init', 'doctor-after-init': 'kogen doctor', 'shape-questions': 'kogen intent shape greeting request.md', 'shape-ready': 'kogen intent shape greeting answers.txt', refine: 'kogen intent refine greeting <sha256> correction.md', 'approve-card': 'kogen intent approve greeting', approve: 'kogen intent approve greeting <sha256>', build: 'kogen intent build greeting' };
+const STUB_COMMAND = { version: 'kogen version', 'doctor-outside-repo': 'kogen doctor', 'doctor-before-init': 'kogen doctor', 'provider-list': 'kogen provider list', init: 'kogen init', 'doctor-after-init': 'kogen doctor', 'shape-questions': 'kogen intent shape greeting request.md', 'shape-ready': 'kogen intent shape greeting answers.txt', refine: 'kogen intent shape greeting correction.md --revise <sha256>', 'approve-card': 'kogen intent approve greeting', approve: 'kogen intent approve greeting <sha256>', build: 'kogen intent build greeting' };
 const stubOutputs = Object.fromEntries(Object.keys(OUTPUT_COMMAND).map(id => [id, `first line of ${id} 0123abcd\n  second line of ${id}\n`]));
 function goodGuide() {
   let t = '# Getting started\n\n';

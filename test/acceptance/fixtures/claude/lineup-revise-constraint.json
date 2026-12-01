@@ -9,7 +9,7 @@
             }
           ],
           "structured": {
-            "constraint": "This correction needs a new step file; refinement changes existing files only."
+            "constraint": "This correction cannot change a shared or tracked step file."
           }
         }
       ]

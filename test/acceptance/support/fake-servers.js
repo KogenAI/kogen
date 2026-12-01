@@ -492,16 +492,15 @@ class FakeServers {
 
     if (record.kind === 'init') return this.initResponse(name, ordinal);
     if (record.kind === 'refine') {
-      if (name === 'refine-constraint') return { items: [functionCall('submit_refinement', { constraint: 'This correction needs a new step file; refinement changes existing files only.' }, 'refine_constraint')] };
+      if (name === 'revise-constraint' || name === 'lineup-revise-constraint') return { items: [functionCall('submit_refinement', { constraint: 'This correction cannot change a shared or tracked step file.' }, 'revise_constraint')] };
       const file = intentFiles('is-even').find(file => file.path.endsWith('/intent.md'));
-      file.content = file.content.replace('features/steps/is-even__steps.js', 'features/steps/is_even_steps.js');
-      if (name === 'refine-narrow-retry') {
+      if (name === 'revise-narrow-retry') {
         const corrected = { ...file, content: file.content.replace('# Add an is-even helper', '# Clarify the is-even helper') };
-        const feature = { path: '.kogen/intents/is-even/acceptance.feature', content: fs.readFileSync(path.join(__dirname, '../fixtures/intents/is-even/acceptance.feature'), 'utf8') };
+        const feature = { path: '.kogen/intents/is-even/acceptance.feature', content: fs.readFileSync(path.join(__dirname, '../fixtures/intents/is-even-prefixed/acceptance.feature'), 'utf8') };
         const files = ordinal === 1
           ? [{ ...corrected, content: corrected.content.replace('(source: request)', '') }, { ...feature, content: feature.content.replace('Feature: calc.is_even', 'Feature: Corrected is_even') }]
           : [corrected];
-        return { items: [functionCall('submit_refinement', { files }, `refine_retry_${ordinal}`)] };
+        return { items: [functionCall('submit_refinement', { files }, `revise_retry_${ordinal}`)] };
       }
       return { items: [functionCall('submit_refinement', { files: [{ ...file, content: file.content.replace('# Add an is-even helper', '# Clarify the is-even helper') }] }, 'refine_title')] };
     }

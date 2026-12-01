@@ -28,7 +28,7 @@ const { executorSteps } = require('./executor-steps');
 const { publicArchiveSteps } = require('./public-archive-modes');
 
 const topHelp = `Commands:\n  context    Read checkout-local facts (JSON)\n  completion zsh  Print standalone Zsh completion\n  init       Prepare this Git repository for Kogen\n  intent     Shape, approve and build an Intent\n  provider   Sign in to a provider and show logins\n  uninstall  Remove the installed kogen\n  version    Show the Kogen version\n  help       List commands\n\nRun kogen <command> to see its subcommands and options.\n`;
-const intentHelp = `Usage: kogen intent <command> <slug> [arguments] [options]\n\nCommands:\n  shape <slug> <file|->     Shape an Intent from a request file (- reads stdin)\n  refine <slug> <sha256> <file|->  Correct existing files; require fresh approval\n  approve <slug> [<hash>]   Show the review card, or approve the Intent\n  build <slug>              Build, verify, review and commit the approved Intent\n  recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only\n  resume <build-id>         Continue a stopped Build in this checkout\n  resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest\n  list                     List packages and Build attempts\n  usage [run-id]          Explain local retained provider usage\n  export <run-id> --output <file>  Export a native run trace before cleanup\n  inspect <run-id>         Inspect recorded Build evidence\n  preflight <slug>         Observe read-only prerequisites\n\nOptions:\n  --project <checkout>  Project checkout (default: current directory)\n  --by <name>           Approver (default: your Git identity)\n  --context <file>      Fresh Build diagnostic data only (not resume)\n  --output <directory>  Recover only: NEW directory outside the checkout (required)\n`;
+const intentHelp = `Usage: kogen intent <command> <slug> [arguments] [options]\n\nCommands:\n  shape <slug> <file|->     Shape an Intent or revise it with --revise (file - reads stdin)\n  approve <slug> [<hash>]   Show the review card, or approve the Intent\n  build <slug>              Build, verify, review and commit the approved Intent\n  recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only\n  resume <build-id>         Continue a stopped Build in this checkout\n  resume-corrected <build-id> [<plan-sha256>]  Observe a corrected-candidate continuation, or execute it with its plan digest\n  list                     List packages and Build attempts\n  usage [run-id]          Explain local retained provider usage\n  export <run-id> --output <file>  Export a native run trace before cleanup\n  inspect <run-id>         Inspect recorded Build evidence\n  preflight <slug>         Observe read-only prerequisites\n\nOptions:\n  --project <checkout>  Project checkout (default: current directory)\n  --by <name>           Approver (default: your Git identity)\n  --revise <sha256>     Shape only: revise the exact existing ready package\n  --context <file>      Fresh Build diagnostic data only (not resume)\n  --output <directory>  Recover only: NEW directory outside the checkout (required)\n`;
 const providerHelp = `Usage: kogen provider <command>\n\nCommands:\n  login                    On an interactive terminal, ask which account to use and guide the sign-in\n  login chatgpt            Sign in with a ChatGPT account\n  login supergrok          Sign in with a SuperGrok subscription\n  login opencode-go        Save your OpenCode Go workspace key from stdin\n  login anthropic          Save your Anthropic API key privately from stdin\n  login claude-code        Sign in with Kogen's Claude Code on an interactive terminal; piped input is token storage only\n  login openai-compatible  Save a key for an OpenAI-compatible host: its base URL line, then the key line (stdin or terminal)\n  list [--json]            Show local logins and official compatibility\n  test <provider>          Opt in: send one minimal request to the configured endpoint and record the result\n\nLogins belong to this machine, never to a repo.\n`;
 
 function plainPattern(source) {
@@ -407,6 +407,12 @@ function fileAssertions(world, label, args, attachment, actual) {
     fs.writeFileSync(target, 'created and staged by the caller\n');
     const relative = path.relative(world.project, target).split(path.sep).join('/');
     git(world, ['add', '--', relative]);
+    return;
+  }
+  if (label.includes(' is saved as a baseline')) {
+    const relative = path.relative(world.project, target).split(path.sep).join('/');
+    if (!world.fileBaselines) world.fileBaselines = new Map();
+    world.fileBaselines.set(relative, fs.readFileSync(target));
     return;
   }
   if (label.includes(' is unchanged')) {
@@ -921,9 +927,11 @@ function copyIntent(world, slug, fixture) {
     mkdirp(path.dirname(destination));
     fs.copyFileSync(path.join(source, 'counter_steps.js'), destination);
   } else {
-    const destination = projectFile(world, 'features/steps/is_even_steps.js');
+    const stepPath = fixture === 'is-even-prefixed' ? 'features/steps/is-even__steps.js' : 'features/steps/is_even_steps.js';
+    const stepName = fixture === 'is-even-prefixed' ? 'is-even__steps.js' : 'is_even_steps.js';
+    const destination = projectFile(world, stepPath);
     mkdirp(path.dirname(destination));
-    fs.copyFileSync(sourceFile('is_even_steps.js'), destination);
+    fs.copyFileSync(sourceFile(stepName), destination);
   }
   world.intentSlug = slug;
   rememberBaseline(world, slug);
@@ -1188,10 +1196,10 @@ async function dispatch(world, pattern, values, attachment) {
     assert.ok(receipts.some(r => r.status === args[0] && r.source === 'retained' && r.setup_executions === 0 && r.acceptance_executions === 0 && r.model_executions === 0));
     return;
   }
-  if (label.startsWith('the caller refines ')) {
+  if (label.startsWith('the caller revises ')) {
     const slug = args[0];
     const hash = await reportedHash(world, slug);
-    await runProduct(world, `kogen intent refine ${slug} ${hash} -`, { cwd: world.project, stdin: String(attachment ?? '') });
+    await runProduct(world, `kogen intent shape ${slug} - --revise ${hash}`, { cwd: world.project, stdin: String(attachment ?? '') });
     return;
   }
   if (label === 'the caller is signed in to ChatGPT') {

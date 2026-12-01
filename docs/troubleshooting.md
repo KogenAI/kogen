@@ -88,7 +88,7 @@ intent/not_found: Intent does not exist: is-even (looked in .kogen/intents/is-ev
   kogen intent list shows existing Intents; ...
 ```
 
-`kogen intent refine`, `approve` and `build` print this when no Intent has that slug. The first line names the slug and the folder searched. The indented line starting `kogen intent list shows existing Intents;` also names the command that shapes a new Intent, and an indented `did you mean:` line follows when a similar Intent exists.
+`kogen intent shape --revise`, `approve` and `build` print this when no Intent has that slug. The first line names the slug and the folder searched. The indented line starting `kogen intent list shows existing Intents;` also names the command that shapes a new Intent, and an indented `did you mean:` line follows when a similar Intent exists.
 Run `kogen intent list` to see the Intents and Build attempts of the project, and check the slug and the folder you are in.
 
 ### Inspect outside a project

@@ -71,19 +71,20 @@ module shaping {
   }
 
   // SHP-11: scratch corrections publish only ready, hash-bound changes to an
-  // ready package. A matching approval is revoked on success; failure preserves it.
-  action refineWith(expected: int, succeeds: bool): bool = all {
+  // ready package. Stale markers do not authorize or block revision. A changed
+  // revision clears the marker on success; failure preserves the original marker.
+  action reviseWith(expected: int, succeeds: bool): bool = all {
     Set(Shaped, Approved).contains(st) and ready,
-    if (expected == digest and (approval == -1 or approval == digest) and succeeds)
-      setVars(Shaped, digest + 1, true, -1, startedDigest, "refine", attempts)
+    if (expected == digest and succeeds)
+      setVars(Shaped, digest + 1, true, -1, startedDigest, "revise", attempts)
     else
-      setVars(st, digest, ready, approval, startedDigest, "refine_refused", attempts),
+      setVars(st, digest, ready, approval, startedDigest, "revision_refused", attempts),
   }
 
-  action refine = all {
+  action revise = all {
     nondet expected = 0.to(digest + 1).oneOf()
     nondet succeeds = Set(true, false).oneOf()
-    refineWith(expected, succeeds),
+    reviseWith(expected, succeeds),
   }
 
   // AUT-2: the caller approves with a hash; only the current, ready version.
@@ -116,7 +117,7 @@ module shaping {
       setVars(Approved, digest, ready, approval, -1, "build_failed", attempts),
   }
 
-  action step = any { shapeAsk, shapeWrite, acknowledge, edit, refine, approve, start, buildEnds }
+  action step = any { shapeAsk, shapeWrite, acknowledge, edit, revise, approve, start, buildEnds }
 
   // ---- Invariants ----
   // SHP-6: while questions are pending, nothing is approved.
@@ -127,7 +128,7 @@ module shaping {
   // A regression guard on these actions; the evidence for AUT-2 and SHP-7 is their scenarios.
   val ApprovalOnlyByCaller =
     approval != prevApproval implies
-      (lastAction == "approve" or (approval == -1 and Set("built", "refine").contains(lastAction)))
+      (lastAction == "approve" or (approval == -1 and Set("built", "revise").contains(lastAction)))
   // AUT-3: a Build runs only on the approved, current version.
   val BuildOnlyOnCurrentApproval =
     st == Building implies (startedDigest == approval and approval == digest and ready)
@@ -156,22 +157,27 @@ module shaping {
 
   run refinementStillNeedsExplicitApprovalTest =
     init.then(setVars(Shaped, 1, true, -1, -1, "write", 1))
-      .then(refineWith(1, true)).then(start)
+      .then(reviseWith(1, true)).then(start)
       .expect(st == Shaped and digest == 2 and approval == -1 and lastAction == "start_refused")
 
   run failedAndStaleRefinementPreserveDraftTest =
     init.then(setVars(Shaped, 1, true, -1, -1, "write", 1))
-      .then(refineWith(0, true)).then(refineWith(1, false))
+      .then(reviseWith(0, true)).then(reviseWith(1, false))
       .expect(st == Shaped and digest == 1 and ready and approval == -1)
 
   run approvedRefinementRevokesApprovalTest =
     init.then(setVars(Approved, 1, true, 1, -1, "approve", 1))
-      .then(refineWith(1, true)).then(start)
+      .then(reviseWith(1, true)).then(start)
       .expect(st == Shaped and digest == 2 and approval == -1 and lastAction == "start_refused")
+
+  run staleApprovalMarkerDoesNotBlockCurrentRevisionTest =
+    init.then(setVars(Shaped, 1, true, 0, -1, "stale_marker", 1))
+      .then(reviseWith(1, true))
+      .expect(st == Shaped and digest == 2 and approval == -1 and lastAction == "revise")
 
   run failedApprovedRefinementRetainsApprovalTest =
     init.then(setVars(Approved, 1, true, 1, -1, "approve", 1))
-      .then(refineWith(0, true)).then(refineWith(1, false))
+      .then(reviseWith(0, true)).then(reviseWith(1, false))
       .expect(st == Approved and digest == 1 and approval == 1 and ready)
 
   run askThenWriteThenApproveTest =

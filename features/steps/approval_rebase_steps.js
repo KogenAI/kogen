@@ -5,7 +5,7 @@ const path = require('node:path');
 const H = require('./go_driver_support.js');
 const slug = 'move-fixture';
 const dir = `.kogen/intents/${slug}`;
-const helper = 'features/steps/move_steps.js';
+const helper = 'features/steps/move-fixture__steps.js';
 let suite;
 const put = (c,p,b) => { const f=path.join(c.repo,p); fs.mkdirSync(path.dirname(f),{recursive:true}); fs.writeFileSync(f,b); };
 const read = (c,p) => fs.readFileSync(path.join(c.repo,p),'utf8');
@@ -38,14 +38,33 @@ Write implemented followed by a newline to app.txt.
 ## Feasibility
 - none
 `,
-    [`${dir}/acceptance.feature`]: 'Feature: Move fixture\n  Scenario: Implement the output\n    Then the move output is implemented\n',
-    [helper]: "const {Then}=require('@cucumber/cucumber'); const fs=require('node:fs'); const assert=require('node:assert/strict'); Then('the move output is implemented',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'implemented\\n'));\n"
+    [`${dir}/acceptance.feature`]: 'Feature: Move fixture\n  Scenario: Implement the output\n    Then move-fixture: the move output is implemented\n',
+    [helper]: "const {Then}=require('@cucumber/cucumber'); const fs=require('node:fs'); const assert=require('node:assert/strict'); Then('move-fixture: the move output is implemented',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'implemented\\n'));\n"
   };
 }
 async function seed(mode) {
   if (!suite) suite=await H.setupSuite();
   const c=await H.project(suite,[],{stagedIntent:false});
   try {
+    // The native Shape checks have their own requests and do not consume the
+    // fixture's shaping or Build turns.
+    const checks = new Map([
+      ['submit_decision_check', { items: [] }],
+      ['submit_literal_check', { items: [] }],
+      ['submit_contract_review', { findings: [], environment: [] }],
+      ['submit_contract_confirmation', { verdicts: [] }],
+    ]);
+    const respond = c.server.respond.bind(c.server);
+    c.server.respond = (res, action) => {
+      const requests = c.server.providerRequests();
+      const tools = requests.at(-1).json.tools || [];
+      const check = tools.find(tool => checks.has(tool.name));
+      if (check) {
+        c.server.next--;
+        return respond(res, H.fn(check.name, checks.get(check.name)), requests.length);
+      }
+      return respond(res, action, requests.length);
+    };
     const pkg=packageFiles();
     const request=path.join(c.root,'request.md'); fs.writeFileSync(request,'Write implemented followed by a newline to app.txt.\n');
     c.server.script.push(H.fn('read_file',{path:'app.txt'}),H.fn('read_file',{path:'.kogen/project.yaml'}),H.fn('submit',{files:Object.entries(pkg).map(([path,content])=>({path,content}))}),H.fn('read_file',{path:'app.txt'}),H.fn('submit',{files:[{path:helper,content:pkg[helper]}]}));
@@ -122,8 +141,8 @@ function observe(e,mode) {
     assert.notEqual(e.finalHead,e.b); assert.equal(e.app,'implemented\n'); assert.equal(e.reviewed,true); assert.equal(e.consumed,true);
   } else {
     assert.notEqual(e.card.code,0,e.card.out); assert.notEqual(e.card.code,5,e.card.out);
-    if(mode==='pass') { assert.match(e.card.out,/pass|implemented/i); assert.ok(e.card.out.includes(`kogen intent refine ${slug}`),e.card.out); }
-    if(mode==='conflict') { assert.match(e.card.out,/chang|conflict/i); assert.ok(e.card.out.includes(`kogen intent refine ${slug}`)||e.card.out.includes(`kogen intent shape ${slug}`),e.card.out); }
+    if(mode==='pass') { assert.match(e.card.out,/pass|implemented/i); assert.ok(e.card.out.includes(`kogen intent shape ${slug} `) && e.card.out.includes("--revise"), e.card.out); }
+    if(mode==='conflict') { assert.match(e.card.out, /intent\/(?:git_conflict:|changed_since_approval:|not_ready: no passed Shape checks are recorded for this package)/); assert.ok(e.card.out.includes(`kogen intent shape ${slug} `), e.card.out); assert.doesNotMatch(e.card.out, /kogen intent refine/); }
     if(mode==='unsafe') { assert.match(e.card.out,/source_provenance_changed/); assert.match(e.card.out,/restore/i); assert.ok(e.card.out.includes(`kogen intent approve ${slug}`),e.card.out); }
   }
 }

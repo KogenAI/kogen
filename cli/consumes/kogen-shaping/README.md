@@ -10,9 +10,9 @@ Run it with the rest of the module, or alone:
 
 ## What it pins
 
-kogen's call sites are `cli/engine.go` (`shape.Shape`, `shape.Refine` and `shape.Approve`, each called with the session's context and the session, the exit code used only when the error is nil, `exitFor` in `cli/native.go` mapping the error) and `cli/facts.go` (`shape.Preflight`).
+kogen's call sites are `cli/engine.go` (`shape.Shape` and `shape.Approve`, each called with the session's context and the session, the exit code used only when the error is nil, `exitFor` in `cli/native.go` mapping the error) and `cli/facts.go` (`shape.Preflight`).
 
-- `api_test.go`: the four functions have the signature `func(context.Context, *sys.Session, <Input>) (int, error)`. `TestInputFields` pins the fields kogen sets and their types: `Project`, `Slug`, `Request`, `RequestPath` and `InstallRoot` are strings, `Tools` is a `verify.Tools`, `Client` a `*provider.Client` and `External` a func that kogen's `externalExecutor` (`func(project.Role) (executor.Executor, error)`) is assignable to (`ShapeInput`, `RefineInput`); `Hash` is a string (`RefineInput`); `Project`, `Slug`, `Hash`, `By` and `Tools` (`ApproveInput`); `Project`, `Slug`, `JSON` and `Checkout` (an `any`) (`PreflightInput`).
+- `api_test.go`: the three functions have the signature `func(context.Context, *sys.Session, <Input>) (int, error)`. `TestInputFields` pins the fields kogen sets and their types: `Project`, `Slug`, `Revise`, `Request`, `RequestPath` and `InstallRoot` are strings, `Tools` is a `verify.Tools`, `Client` a `*provider.Client` and `External` a func that kogen's `externalExecutor` (`func(project.Role) (executor.Executor, error)`) is assignable to (`ShapeInput`); `Project`, `Slug`, `Hash`, `By` and `Tools` (`ApproveInput`); `Project`, `Slug`, `JSON` and `Checkout` (an `any`) (`PreflightInput`).
 - `TestApproveWithoutAHashShowsTheCardWithExit5`: with no `Hash`, `Approve` prints the review card (the Intent, its full SHA-256, the Git identity as approver, `Approve with:` and the command) and returns exit 5 and a nil error. Nothing is approved.
 - `TestApproveRunsTheAcceptanceCommandWithTheTools`: the `Tools` are what the readiness check's commands run with (`KOGEN_NODE`, `KOGEN_CUCUMBER`).
 - `TestApproveWithTheHashPublishesTheApproval`: a `Hash` of 64 or 6 hex characters that matches publishes `.kogen/local/approvals/fixture.json` (its `sha256`, its `base` HEAD and its `approver`: `By`, or the Git identity when empty) and returns exit 0.
@@ -21,9 +21,9 @@ kogen's call sites are `cli/engine.go` (`shape.Shape`, `shape.Refine` and `shape
 - `TestShapeRefusalsAreSysErrorsWithTheirExit`: `environment/not_a_git_repo` 3, `environment/acceptance_unconfigured` 3, `provider/login` 4 (no request is sent), `intent/exists` 5 and `shape/provider_failed` 4 are `*sys.Error`s with Shape's exit.
 - `TestShapeAsksTheModelThroughTheClientAndPrintsItsQuestions`: the `Client` reaches the loopback provider named in the session's environment with the login under the session's HOME; the question the model asks is printed after `Questions for fixture:`; exit 5 and a nil error; the `Request` is kept with the pending state. `TestShapeTakesTheRequestAsTheAnswersWhileQuestionsArePending`: the next `Request` is the answers; a line that is not `<n>: ...` is `intent/answers_invalid` with exit 2 and no new model request.
 - `TestShapeNamesTheRequestPath`: an untracked `RequestPath` inside the repository is noted (`note: request.md is untracked; ...`), and a failed Shape's rerun hint names that path, or `stdin` when it is empty.
-- `TestShapeAsksKogensExecutorForAnExternalShapeRole` and `TestRefineAsksKogensExecutorForAnExternalShapeRole`: for a shape role with `executor: claude-code`, `External` is called once with that role (before any login is asked for); its error is the refusal, and no executor is `executor/unavailable` with exit 1, also when `External` is nil.
-- `TestRefineRefusalsAreSysErrorsWithTheirExit`: `intent/not_found` 2, `intent/refinement_hash` 2 (a hash shorter than 64 characters), `intent/refinement_stale` 1 (naming the current hash and the card command) and `provider/login` 4.
-- `TestShapeInterruptExitsWithTheSignalsCode` and `TestRefineInterruptExitsWithTheSignalsCode`: an interrupted session gives `*sys.Interrupted` with the signal's exit (143, 130), and nothing is written.
+- `TestShapeAsksKogensExecutorForAnExternalShapeRole` and `TestShapeRevisionAsksKogensExecutorForAnExternalShapeRole`: for a shape role with `executor: claude-code`, `External` is called once with that role (before any login is asked for); its error is the refusal, and no executor is `executor/unavailable` with exit 1, also when `External` is nil.
+- `TestShapeRevisionRefusalsAreSysErrorsWithTheirExit`: `intent/not_found` 2, `intent/refinement_hash` 2 (a hash shorter than 64 characters), `intent/refinement_stale` 1 (naming the current hash and the card command) and `provider/login` 4.
+- `TestShapeInterruptExitsWithTheSignalsCode` and `TestShapeRevisionInterruptExitsWithTheSignalsCode`: an interrupted session gives `*sys.Interrupted` with the signal's exit (143, 130), and nothing is written.
 
 ## Isolation
 
@@ -53,23 +53,13 @@ The identifiers kogen's non-test code uses from this dependency were listed by t
 | `shape.PreflightInput.JSON` | `cli/facts.go` | `TestInputFields`, `TestPreflightJSONShowsTheCheckoutAndTheBlockers`, `TestPreflightTextReportsTheState` |
 | `shape.PreflightInput.Project` | `cli/facts.go` | `TestInputFields`, every `TestPreflight...` |
 | `shape.PreflightInput.Slug` | `cli/facts.go` | `TestInputFields`, every `TestPreflight...` |
-| `shape.Refine` | `cli/engine.go` | the signature pin in `api_test.go`, every `TestRefine...` |
-| `shape.RefineInput` | `cli/engine.go` | `TestInputFields`, every `TestRefine...` |
-| `shape.RefineInput.Client` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
-| `shape.RefineInput.External` | `cli/engine.go` | `TestInputFields`, `TestRefineAsksKogensExecutorForAnExternalShapeRole` |
-| `shape.RefineInput.Hash` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
-| `shape.RefineInput.InstallRoot` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
-| `shape.RefineInput.Project` | `cli/engine.go` | `TestInputFields`, every `TestRefine...` |
-| `shape.RefineInput.Request` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
-| `shape.RefineInput.RequestPath` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
-| `shape.RefineInput.Slug` | `cli/engine.go` | `TestInputFields`, every `TestRefine...` |
-| `shape.RefineInput.Tools` | `cli/engine.go` | `TestInputFields`, `TestRefineRefusalsAreSysErrorsWithTheirExit` |
 | `shape.Shape` | `cli/engine.go` | the signature pin in `api_test.go`, every `TestShape...` |
 | `shape.ShapeInput` | `cli/engine.go` | `TestInputFields`, every `TestShape...` |
 | `shape.ShapeInput.Client` | `cli/engine.go` | `TestInputFields`, `TestShapeAsksTheModelThroughTheClientAndPrintsItsQuestions` |
 | `shape.ShapeInput.External` | `cli/engine.go` | `TestInputFields`, `TestShapeAsksKogensExecutorForAnExternalShapeRole` |
 | `shape.ShapeInput.InstallRoot` | `cli/engine.go` | `TestInputFields`, `TestShapeRefusalsAreSysErrorsWithTheirExit` |
 | `shape.ShapeInput.Project` | `cli/engine.go` | `TestInputFields`, every `TestShape...` |
+| `shape.ShapeInput.Revise` | `cli/engine.go` | `TestInputFields`, every `TestShapeRevision...` |
 | `shape.ShapeInput.Request` | `cli/engine.go` | `TestInputFields`, `TestShapeTakesTheRequestAsTheAnswersWhileQuestionsArePending` |
 | `shape.ShapeInput.RequestPath` | `cli/engine.go` | `TestInputFields`, `TestShapeNamesTheRequestPath` |
 | `shape.ShapeInput.Slug` | `cli/engine.go` | `TestInputFields`, every `TestShape...` |

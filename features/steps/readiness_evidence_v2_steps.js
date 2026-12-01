@@ -135,7 +135,7 @@ protect: []
       const record = JSON.parse(fs.readFileSync(path.join(this.project, `.kogen/local/approvals/${slug}.json`), 'utf8'));
       receipt.approvalBindsCard = record.sha256 === hash;
     } else if (mode === 'refine') {
-      const refined = await invoke('refine', `kogen intent refine ${slug} ${hash} -`, 'Change the passing fixture step to a failing assertion; preserve all other bytes.');
+      const refined = await invoke('refine', `kogen intent shape ${slug} - --revise ${hash}`, 'Change the passing fixture step to a failing assertion; preserve all other bytes.');
       assert.equal(refined.code, 0, refined.stdout + refined.stderr);
       receipt.refineChecked = receipt.commands.refine.executions > 0;
       const card = await invoke('refinedCard', `kogen intent approve ${slug}`);

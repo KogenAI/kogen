@@ -45,7 +45,7 @@ func TestFreshBuildContextGrammar(t *testing.T) {
 			t.Fatalf("%+v %v", inv, err)
 		}
 	}
-	for _, args := range [][]string{{"intent", "resume", "deadbeef"}, {"intent", "shape", "fixture", "request"}, {"intent", "refine", "fixture", strings.Repeat("a", 64), "request"}, {"intent", "approve", "fixture"}, {"init"}, {"provider", "list"}, {"provider", "login", "chatgpt"}, {"version"}, {"uninstall"}, {"help"}} {
+	for _, args := range [][]string{{"intent", "resume", "deadbeef"}, {"intent", "shape", "fixture", "request"}, {"intent", "shape", "fixture", "request", "--revise", strings.Repeat("a", 64)}, {"intent", "approve", "fixture"}, {"init"}, {"provider", "list"}, {"provider", "login", "chatgpt"}, {"version"}, {"uninstall"}, {"help"}} {
 		if _, _, err := parse(append(args, "--context=x")); err == nil {
 			t.Fatalf("accepted %v", args)
 		}

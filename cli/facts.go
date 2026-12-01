@@ -624,11 +624,8 @@ func completeCandidates(op string, packages, runs []object) int {
 			}
 			candidates = append(candidates, object{"value": r["run_id"], "description": fmt.Sprint(r["slug"]) + " " + fmt.Sprint(r["state"])})
 		}
-	} else if contains([]string{"build", "approve", "refine", "preflight"}, op) {
+	} else if contains([]string{"build", "approve", "preflight"}, op) {
 		for _, p := range packages {
-			if op == "refine" && p["package_state"] != "valid" {
-				continue
-			}
 			candidates = append(candidates, object{"value": p["slug"], "description": p["approval_state"], "priority": candidatePriority(op, p)})
 		}
 	}
@@ -666,7 +663,7 @@ _kogen() {
     return
   fi
   if [[ $words[2] == intent ]] && (( CURRENT == 3 )); then
-    compadd shape refine approve build resume resume-corrected recover list inspect preflight usage
+    compadd shape approve build resume resume-corrected recover list inspect preflight usage
     return
   fi
   if [[ $words[CURRENT-1] == --project ]]; then _directories; return; fi
@@ -685,6 +682,7 @@ _kogen() {
       options=(--project --help)
       if [[ $op == usage ]]; then options+=(--json --lineage --limit --slug --phase --role --model --effective-model --effort --effective-effort --outcome --pass --repair --since --until --group-by); fi
       case $op in
+        shape) options+=(--revise) ;;
         build) options+=(--context) ;;
         recover) options+=(--output) ;;
         approve) options+=(--by) ;;
@@ -702,13 +700,13 @@ _kogen() {
     case $word in
       --project) project=$words[i+1]; skip=1 ;;
       --project=*) project=${word#--project=} ;;
-      --output|--context|--by|--limit|--cursor) skip=1 ;;
+      --output|--context|--by|--limit|--cursor|--revise) skip=1 ;;
       --) endopts=1 ;;
       --*) ;;
       *) positionals+=("$word") ;;
     esac
   done
-  if (( $#positionals == 0 )) && [[ $op == (build|approve|refine|preflight|inspect|resume|resume-corrected|recover) ]]; then
+  if (( $#positionals == 0 )) && [[ $op == (build|approve|preflight|inspect|resume|resume-corrected|recover) ]]; then
     if [[ -n $project ]]; then
       candidates=("${(@f)$(kogen __complete $op --project "$project")}")
     else
@@ -716,7 +714,7 @@ _kogen() {
     fi
     candidates=("${candidates[@]%%$'\t'*}")
     compadd -a candidates
-  elif [[ $op == shape && $#positionals == 1 || $op == refine && $#positionals == 2 ]]; then
+  elif [[ $op == shape && $#positionals == 1 ]]; then
     _files
   fi
 }

@@ -34,8 +34,7 @@ Run kogen <command> to see its subcommands and options.
 const intentPage = `Usage: kogen intent <command> <slug> [arguments] [options]
 
 Commands:
-  shape <slug> <file|->     Shape an Intent from a request file (- reads stdin)
-  refine <slug> <sha256> <file|->  Correct existing files; require fresh approval
+  shape <slug> <file|->     Shape an Intent or revise it with --revise (file - reads stdin)
   approve <slug> [<hash>]   Show the review card, or approve the Intent
   build <slug>              Build, verify, review and commit the approved Intent
   recover <build-id> --output <directory>  Preserve a protected blocker and clear implementation only
@@ -50,6 +49,7 @@ Commands:
 Options:
   --project <checkout>  Project checkout (default: current directory)
   --by <name>           Approver (default: your Git identity)
+  --revise <sha256>     Shape only: revise the exact existing ready package
   --context <file>      Fresh Build diagnostic data only (not resume)
   --output <directory>  Recover only: NEW directory outside the checkout (required)
 `
@@ -76,7 +76,7 @@ var pages = map[string]string{"top": topPage, "intent": intentPage, "provider": 
 type invocation struct {
 	provider string
 	json     bool
-	command  string // init, shape, refine, approve, build, login, list, uninstall, version
+	command  string // init, shape, approve, build, login, list, uninstall, version
 	slug     string
 	file     string
 	hash     string
@@ -102,8 +102,7 @@ var leaves = map[string]spec{
 	"init":                    {path: "init", command: "init", page: "top"},
 	"uninstall":               {path: "uninstall", command: "uninstall", page: "top"},
 	"version":                 {path: "version", command: "version", page: "top"},
-	"intent shape":            {path: "intent shape", command: "shape", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<file|->"}},
-	"intent refine":           {path: "intent refine", command: "refine", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<sha256>", "<file|->"}},
+	"intent shape":            {path: "intent shape", command: "shape", page: "intent", options: []string{"project", "revise"}, positional: []string{"<slug>", "<file|->"}},
 	"intent approve":          {path: "intent approve", command: "approve", page: "intent", options: []string{"project", "by"}, positional: []string{"<slug>", "<hash>"}, optional: 1},
 	"intent recover":          {path: "intent recover", command: "recover", page: "intent", options: []string{"project", "output"}, positional: []string{"<build-id>"}},
 	"intent resume":           {path: "intent resume", command: "resume", page: "intent", options: []string{"project"}, positional: []string{"<build-id>"}},
@@ -244,10 +243,11 @@ func parse(args []string) (*invocation, string, *usageError) {
 		}
 	case "shape":
 		inv.slug, inv.file = pos[0], pos[1]
-	case "refine":
-		inv.slug, inv.hash, inv.file = pos[0], pos[1], pos[2]
-		if len(inv.hash) != 64 || !hashRe.MatchString(inv.hash) {
-			return fail("<sha256> must be 64 lowercase hex characters")
+		if hash, ok := opts["revise"]; ok {
+			if len(hash) != 64 || !hashRe.MatchString(hash) {
+				return fail("--revise must be 64 lowercase hex characters")
+			}
+			inv.hash = hash
 		}
 	case "build", "resume", "recover":
 		inv.slug = pos[0]
@@ -359,7 +359,7 @@ func prepare(inv *invocation, root string) int {
 		}
 	}
 	switch inv.command {
-	case "shape", "refine", "approve", "build", "resume", "resume-corrected", "recover":
+	case "shape", "approve", "build", "resume", "resume-corrected", "recover":
 		if inv.command != "resume" && inv.command != "resume-corrected" && inv.command != "recover" && (!slugRe.MatchString(inv.slug) || len(inv.slug) < 3 || len(inv.slug) > 48) {
 			return exitFor(sys.Fail("intent", "invalid_slug", "Slug must be 3 to 48 characters and use lowercase letters, digits and dashes.", 2))
 		}
@@ -373,7 +373,7 @@ func prepare(inv *invocation, root string) int {
 		if inv.command == "recover" {
 			job.output = absFrom(cwd, inv.output)
 		}
-		if inv.command == "shape" || inv.command == "refine" {
+		if inv.command == "shape" {
 			if job.request, err = readRequest(cwd, inv.file); err != nil {
 				return exitFor(err)
 			}
@@ -384,7 +384,7 @@ func prepare(inv *invocation, root string) int {
 	case "init":
 		job.project = cwd
 	}
-	if inv.command == "shape" || inv.command == "refine" || inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
+	if inv.command == "shape" || inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
 		if err := checkSeams(); err != nil {
 			return exitFor(err)
 		}

@@ -7,7 +7,7 @@ const { Given, Then } = require('@cucumber/cucumber');
 const root = process.cwd();
 const INIT_TITLE = 'Two invalid configuration replies end init without writing anything';
 const TOOL_TITLE = 'A missing project tool is reported after setup and before any model request';
-const MUTATION_TITLE = 'A Shape or Refine checkout index or HEAD mutation stops before publication';
+const MUTATION_TITLE = 'A Shape or Shape revision checkout index or HEAD mutation stops before publication';
 const FILES = {
   setup: 'spec/features/01-project-setup.feature',
   building: 'spec/features/04-building.feature',
@@ -150,24 +150,24 @@ Then('qualify-frozen-corrective-consumer: the missing tool stdout assertions rej
   rejects(steps, { code: 3, stdout: toolOutput(lines => lines.map(line => line.replace('tool_missing; candidate', 'other; candidate'))) }, 'another startup reason', PROJECT);
 });
 
-Then('qualify-frozen-corrective-consumer: the Refine half is seeded by a successful Shape through a fake provider before the malicious fixture is installed', function () {
+Then('qualify-frozen-corrective-consumer: the revision half is seeded by a successful Shape through a fake provider before the malicious fixture is installed', function () {
   const steps = scenarioSteps(FILES.lineup, MUTATION_TITLE);
   const at = text => steps.findIndex(step => step.text === text);
   const headMoved = steps.findIndex(step => step.text === 'stdout contains "candidate/head_moved"');
-  const refineFake = at('a fake claude with script "lineup-refine-index" is installed as Kogen\'s Claude Code');
-  const refine = steps.findIndex(step => step.text.startsWith('the caller refines "is-even" with its current baseline'));
-  assert.ok(headMoved >= 0 && refineFake > headMoved && refine > refineFake, 'the head_moved assertion, the malicious Refine fixture and the Refine run are not in order');
-  assert.ok(!steps.some(step => /is shaped/.test(step.text)), 'the scenario still seeds the Refine package with the manual "is shaped" fixture');
-  const seed = steps.slice(headMoved + 1, refineFake);
+  const reviseFake = at('a fake claude with script "lineup-revise-index" is installed as Kogen\'s Claude Code');
+  const refine = steps.findIndex(step => step.text.startsWith('the caller revises "is-even" with its current baseline'));
+  assert.ok(headMoved >= 0 && reviseFake > headMoved && refine > reviseFake, 'the head_moved assertion, the malicious revision fixture and the revision run are not in order');
+  assert.ok(!steps.some(step => /is shaped/.test(step.text)), 'the scenario still seeds the revision package with the manual "is shaped" fixture');
+  const seed = steps.slice(headMoved + 1, reviseFake);
   const shapeRun = seed.findIndex(step => step.text.startsWith('the caller runs "kogen intent shape is-even -"'));
-  assert.ok(shapeRun >= 0, 'no kogen intent shape run seeds the Refine package before the malicious fixture');
+  assert.ok(shapeRun >= 0, 'no kogen intent shape run seeds the revision package before the malicious fixture');
   const exitAfter = seed.findIndex((step, index) => index > shapeRun && step.text === 'the exit code is 0');
   assert.ok(exitAfter > shapeRun, 'the seeding Shape run does not assert exit code 0');
-  const provider = seed.slice(0, shapeRun).filter(step => /^a fake claude with script "(?!lineup-shape-head"|lineup-refine-index")/.test(step.text) || step.text === 'the fake ChatGPT server plays script "shape-ready-is-even"');
+  const provider = seed.slice(0, shapeRun).filter(step => /^a fake claude with script "(?!lineup-shape-head"|lineup-revise-index")/.test(step.text) || step.text === 'the fake ChatGPT server plays script "shape-ready-is-even"');
   assert.ok(provider.length > 0, 'the seeding Shape run uses no fake provider script that succeeds');
-  assert.ok(!seed.some(step => /fake claude with script "lineup-(shape-head|refine-index)"/.test(step.text)), 'the seeding Shape uses a malicious fixture');
+  assert.ok(!seed.some(step => /fake claude with script "lineup-(shape-head|revise-index)"/.test(step.text)), 'the seeding Shape uses a malicious fixture');
   for (const text of ['stdout contains "candidate/baseline_changed"', 'the file ".kogen/intents/is-even/intent.md" is unchanged']) {
-    assert.ok(steps.findIndex(step => step.text === text) > refine, `the Refine half lost: ${text}`);
+    assert.ok(steps.findIndex(step => step.text === text) > refine, `the revision half lost: ${text}`);
   }
   for (const text of ['stdout contains "candidate/head_moved"', 'no Intent named is-even exists', 'a fake claude with script "lineup-shape-head" is installed as Kogen\'s Claude Code']) need(steps, MUTATION_TITLE, text);
   assert.ok(steps.filter(step => step.text === 'the exit code is 1').length >= 2, 'both halves must still assert exit code 1');

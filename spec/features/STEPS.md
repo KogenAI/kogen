@@ -64,8 +64,8 @@ Shape's decision check is answered apart from the script too and is not among th
 | `shape-auth-handoff` | submits once a `kind` `handoff` question whose text is `Sign in to the provider before shaping can check this account-scoped capability.`, with options `I have signed in` (recommended) and `Pause shaping until I have signed in` |
 | `shape-narrow-retry` | submits complete artifacts with a missing decision source, corrects only prose, then acknowledges unchanged red without losing feature/steps |
 | `shape-observed-repair` | submits a hook fixture defect, repairs it after observed feedback, then acknowledges legitimate product-red observations |
-| `refine-title` | submits only the existing Intent prose with a clarified title; all other artifacts are reused |
-| `refine-constraint` | reports that the correction needs an unsupported new step file, without changing the draft |
+| `revise-title` | submits only the existing Intent prose with a clarified title; all other artifacts are reused |
+| `revise-constraint` | reports that the correction cannot modify a shared or tracked step file, without changing the draft |
 | `shape-asks-one-empty-final` | complete streamed question tool followed by empty final output metadata; the question still reaches the caller |
 | `unfinished-tool-empty-final`, `malformed-tool-empty-final` | unfinished added or malformed done tool followed by empty final output; retained invalid output cannot write unauthorized.txt |
 | `shape-asks-one`, `shape-asks-two` | submits one or two UI/UX questions |
@@ -109,7 +109,7 @@ One JavaScript regular expression per line.
 ^readiness setup records executions outside the checkout$
 ^readiness has executed (\d+) times?$
 ^the original refinement readiness receipt has status "([^"]*)"$
-^the caller refines "([^"]*)" with its current baseline and stdin:$
+^the caller revises "([^"]*)" with its current baseline and stdin:$
 ^no builder request was sent after review began$
 ^the Build records (\d+) review stages? and (\d+) verification pass(?:es)?$
 ^a local Node distribution serves the real pinned Node and a newer non-LTS catalog entry$
@@ -237,6 +237,7 @@ One JavaScript regular expression per line.
 ^the\ file\ "([^"]*)"\ is\ a\ symlink\ into\ "([^"]*)"$
 ^the\ file\ "([^"]*)"\ is\ changed\ outside\ Kogen$
 ^the\ file\ "([^"]*)"\ is\ created\ and\ staged$
+^the\ file\ "([^"]*)"\ is\ saved\ as\ a\ baseline$
 ^the\ file\ "([^"]*)"\ is\ unchanged$
 ^the\ first\ line\ of\ stdout\ is\ "([^"]*)"$
 ^the\ folder\ "([^"]*)"\ does\ not\ exist$
@@ -328,7 +329,6 @@ One JavaScript regular expression per line.
 ^fake claude role "([^"]*)" invocation (\d+) received a prompt containing "([^"]*)"$
 ^fake claude role "([^"]*)" invocation (\d+) received a prompt not containing "([^"]*)"$
 ^fake claude role "([^"]*)" invocation (\d+) resumed the session of its invocation (\d+)$
-^fake claude role "([^"]*)" invocation (\d+) started a session of its own$
 ^the fake claude roles used (\d+) distinct sessions$
 ^the Build role of the run log has (\d+) executor rounds? with a claim containing "([^"]*)"$
 ^the run log shows an independent review executor round$
