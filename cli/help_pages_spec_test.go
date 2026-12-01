@@ -170,7 +170,7 @@ func TestPrintedHelpPagesMatchChapter09AndHandlers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, err := range helpPageErrors(printedHelpPages(), string(chapter), exportHelpFixture(string(handlers))) {
+	for _, err := range helpPageErrors(printedHelpPages(), string(chapter), string(handlers)) {
 		t.Error(err)
 	}
 }

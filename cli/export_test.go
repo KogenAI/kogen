@@ -433,11 +433,3 @@ func TestExportTextBoundary(t *testing.T) {
 		t.Fatal(doc["request"])
 	}
 }
-
-// The shared acceptance stub predates export; extend its intent help locally for
-// the byte-exact help comparison without changing shared test support.
-func exportHelpFixture(handlers string) string {
-	const inspect = `  inspect <run-id>         Inspect recorded Build evidence\n`
-	const export = `  export <run-id> --output <file>  Export a native run trace before cleanup\n`
-	return strings.Replace(handlers, inspect, export+inspect, 1)
-}
