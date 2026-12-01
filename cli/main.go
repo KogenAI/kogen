@@ -103,6 +103,7 @@ var leaves = map[string]spec{
 	"uninstall":               {path: "uninstall", command: "uninstall", page: "top"},
 	"version":                 {path: "version", command: "version", page: "top"},
 	"intent shape":            {path: "intent shape", command: "shape", page: "intent", options: []string{"project", "revise"}, positional: []string{"<slug>", "<file|->"}},
+	"intent recheck":          {path: "intent recheck", command: "recheck", page: "intent", options: []string{"project"}, positional: []string{"<slug>", "<gate>"}, optional: 1},
 	"intent approve":          {path: "intent approve", command: "approve", page: "intent", options: []string{"project", "by"}, positional: []string{"<slug>", "<hash>"}, optional: 1},
 	"intent recover":          {path: "intent recover", command: "recover", page: "intent", options: []string{"project", "output"}, positional: []string{"<build-id>"}},
 	"intent resume":           {path: "intent resume", command: "resume", page: "intent", options: []string{"project"}, positional: []string{"<build-id>"}},
@@ -249,6 +250,12 @@ func parse(args []string) (*invocation, string, *usageError) {
 			}
 			inv.hash = hash
 		}
+	case "recheck":
+		inv.slug = pos[0]
+		inv.hash = "wrong_implementation"
+		if len(pos) == 2 {
+			inv.hash = pos[1]
+		}
 	case "build", "resume", "recover":
 		inv.slug = pos[0]
 	case "resume-corrected":
@@ -359,7 +366,7 @@ func prepare(inv *invocation, root string) int {
 		}
 	}
 	switch inv.command {
-	case "shape", "approve", "build", "resume", "resume-corrected", "recover":
+	case "shape", "approve", "recheck", "build", "resume", "resume-corrected", "recover":
 		if inv.command != "resume" && inv.command != "resume-corrected" && inv.command != "recover" && (!slugRe.MatchString(inv.slug) || len(inv.slug) < 3 || len(inv.slug) > 48) {
 			return exitFor(sys.Fail("intent", "invalid_slug", "Slug must be 3 to 48 characters and use lowercase letters, digits and dashes.", 2))
 		}
