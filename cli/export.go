@@ -78,6 +78,84 @@ func exportCount(raw map[string]json.RawMessage, key string) any {
 	return nil
 }
 
+var exportCheckID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
+
+func exportEnum(v any, allowed ...string) any {
+	s, ok := v.(string)
+	if ok {
+		for _, a := range allowed {
+			if s == a {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+// exportTerminalStop projects only the recorded stop, decoding pointer numbers exactly.
+func exportTerminalStop(raw json.RawMessage) any {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		return nil
+	}
+	var values map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if decoder.Decode(&values) != nil {
+		return nil
+	}
+	phase := exportEnum(values["phase"], "startup", "build", "verification", "review", "commit")
+	owner := exportEnum(values["next_owner"], "build", "review")
+	var reason, repair, checkpoint, evidence any
+	if r, ok := values["reason"].(map[string]any); ok {
+		category, kind := exportSafeID(r["category"]), exportSafeID(r["kind"])
+		if category != nil || kind != nil {
+			reason = object{"category": category, "kind": kind}
+		}
+	}
+	if r, ok := values["repair"].(map[string]any); ok {
+		disposition := exportEnum(r["disposition"], "handed_off")
+		why := exportEnum(r["reason"], "valid_blocking_verdict", "repair_limit_reached", "no_valid_verdict")
+		if disposition != nil || why != nil {
+			repair = object{"disposition": disposition, "reason": why}
+		}
+	}
+	if c, ok := values["resume_checkpoint"].(map[string]any); ok {
+		run := exportSafeRun(c["run_id"])
+		stage := exportEnum(c["stage"], "startup", "builder", "builder_usage_limit", "builder_verify", "tool", "review", "review_verify", "review_retry_verify", "review_only", "commit", "commit_failed")
+		if run != nil && stage != nil {
+			checkpoint = object{"run_id": run, "stage": stage}
+		}
+	}
+	if e, ok := values["evidence"].(map[string]any); ok {
+		var eraw map[string]json.RawMessage
+		json.Unmarshal(m["evidence"], &eraw)
+		run := exportSafeRun(e["run_id"])
+		switch e["kind"] {
+		case "review_receipt":
+			n := exportCount(eraw, "review")
+			digest, _ := e["sha256"].(string)
+			if run != nil && n != nil && n.(int64) > 0 && len(digest) == 64 && exportSafeDigest(digest) != nil {
+				evidence = object{"kind": "review_receipt", "run_id": run, "review": n, "sha256": digest}
+			}
+		case "verification_failure":
+			n := exportCount(eraw, "pass")
+			tree := exportSafeDigest(e["tree"])
+			var check any
+			if s, ok := e["check"].(string); ok && len(s) <= 64 && exportCheckID.MatchString(s) {
+				check = s
+			}
+			if run != nil && n != nil && n.(int64) > 0 && tree != nil {
+				evidence = object{"kind": "verification_failure", "run_id": run, "pass": n, "tree": tree, "check": check, "status": exportCount(eraw, "status")}
+			}
+		}
+	}
+	if phase == nil && reason == nil && repair == nil && checkpoint == nil && owner == nil && evidence == nil {
+		return nil
+	}
+	return object{"phase": phase, "reason": reason, "repair": repair, "resume_checkpoint": checkpoint, "next_owner": owner, "evidence": evidence}
+}
+
 func exportUsageFields(t object) object {
 	return object{
 		"requests": t["requests"], "completed": t["completed"], "failed": t["failed"], "cancelled": t["cancelled"],
@@ -108,12 +186,22 @@ func readExportResult(path string) (object, map[string]json.RawMessage, string) 
 	if e != nil || len(b) > 4<<20 {
 		return nil, nil, "invalid"
 	}
-	var m object
-	if json.Unmarshal(b, &m) != nil || m == nil {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(b, &raw) != nil || raw == nil {
 		return nil, nil, "invalid"
 	}
-	var raw map[string]json.RawMessage
-	json.Unmarshal(b, &raw)
+	// Decode the stop separately so malformed numeric components cannot make
+	// otherwise readable result facts disappear through float64 overflow.
+	stop := raw["terminal_stop"]
+	delete(raw, "terminal_stop")
+	filtered, _ := json.Marshal(raw)
+	var m object
+	if json.Unmarshal(filtered, &m) != nil {
+		return nil, nil, "invalid"
+	}
+	if stop != nil {
+		raw["terminal_stop"] = stop
+	}
 	return m, raw, "ok"
 }
 
@@ -614,7 +702,7 @@ func exportCommand(args []string) int {
 		attempts = append(attempts, object{
 			"run_id": run, "predecessor": predecessor, "root_run": rootRun,
 			"state": exportSafeID(f["state"]), "phase": exportSafeID(f["phase"]),
-			"outcome": exportSafeID(res["outcome"]), "finalized": finalized[run],
+			"outcome": exportSafeID(res["outcome"]), "finalized": finalized[run], "terminal_stop": exportTerminalStop(raw["terminal_stop"]),
 			"reason": exportSafeID(f["reason"]), "started_at": exportSafeTime(f["started_at"]),
 			"base_head": exportSafeDigest(res["start_head"]), "candidate_tree": candidateTree,
 			"commit":            exportSafeDigest(f["commit"]),

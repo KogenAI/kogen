@@ -112,6 +112,26 @@ Each attempt holds:
   `finalized` (true only when `result.json` was read), `reason`, `started_at`,
   `base_head`, `candidate_tree` (the `tree` of its latest recorded verification
   summary, else null), `commit`.
+- `terminal_stop`: null for a missing or unrecognized stop in this attempt's
+  `result.json`; otherwise exactly `{phase, reason, repair, resume_checkpoint,
+  next_owner, evidence}`, with unknown components null. Phase is one of `startup`,
+  `build`, `verification`, `review`, `commit`. Reason is `{category, kind}` with
+  safe identifiers, or null if neither is safe. Repair is `{disposition, reason}`:
+  disposition is `handed_off`, reason is `valid_blocking_verdict`,
+  `repair_limit_reached` or `no_valid_verdict`; either may be null. Checkpoint is
+  `{run_id, stage}` only when both are valid; stage is `startup`, `builder`,
+  `builder_usage_limit`, `builder_verify`, `tool`, `review`, `review_verify`,
+  `review_retry_verify`, `review_only`, `commit` or `commit_failed`. This is the
+  recorded identity, not current resume eligibility. Next owner is `build` or
+  `review`, never inferred.
+- Stop evidence is null or exactly a recorded `{kind:"review_receipt", run_id,
+  review, sha256}` with positive integer review and a 64-digit lowercase hex digest,
+  or `{kind:"verification_failure", run_id, pass, tree, check, status}` with a
+  positive integer pass and a 40- or 64-digit lowercase hex tree. Run IDs must be
+  valid. Check is null unless it matches `[A-Za-z0-9_][A-Za-z0-9_.-]*` within
+  64 bytes; status is a non-negative integer or null. Integers are exact signed
+  64-bit values. No evidence target is opened and no pointer is inferred or
+  substituted from other facts.
 - `approval_sha256` and `checkpoint_sha256`: SHA-256 of the exact bytes of the
   attempt's `approval.json` and `checkpoint.json`, else null; the bytes themselves
   are never copied.

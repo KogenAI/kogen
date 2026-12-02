@@ -433,3 +433,87 @@ func TestExportTextBoundary(t *testing.T) {
 		t.Fatal(doc["request"])
 	}
 }
+
+func TestExportTerminalStopProjection(t *testing.T) {
+	tree := strings.Repeat("a", 40)
+	digest := strings.Repeat("b", 64)
+	cases := []struct{ name, input, want string }{
+		{"missing", `null`, `null`},
+		{"unknown", `{"phase":"secret","other":"private"}`, `null`},
+		{"huge malformed number preserves phase", `{"phase":"review","evidence":{"pass":1e400},"other":1e400}`, `{"phase":"review","reason":null,"repair":null,"resume_checkpoint":null,"next_owner":null,"evidence":null}`},
+		{"partial", `{"phase":"review","reason":{"category":"candidate","kind":"bad value"},"repair":{"reason":"no_valid_verdict"},"next_owner":"build"}`, `{"phase":"review","reason":{"category":"candidate","kind":null},"repair":{"disposition":null,"reason":"no_valid_verdict"},"resume_checkpoint":null,"next_owner":"build","evidence":null}`},
+		{"receipt", fmt.Sprintf(`{"evidence":{"kind":"review_receipt","run_id":"%s","review":9223372036854775807,"sha256":"%s"}}`, exA, digest), fmt.Sprintf(`{"phase":null,"reason":null,"repair":null,"resume_checkpoint":null,"next_owner":null,"evidence":{"kind":"review_receipt","run_id":"%s","review":9223372036854775807,"sha256":"%s"}}`, exA, digest)},
+		{"failure optional", fmt.Sprintf(`{"evidence":{"kind":"verification_failure","run_id":"%s","pass":1,"tree":"%s","check":"bad:name"}}`, exA, tree), fmt.Sprintf(`{"phase":null,"reason":null,"repair":null,"resume_checkpoint":null,"next_owner":null,"evidence":{"kind":"verification_failure","run_id":"%s","pass":1,"tree":"%s","check":null,"status":null}}`, exA, tree)},
+		{"overflow", fmt.Sprintf(`{"evidence":{"kind":"verification_failure","run_id":"%s","pass":9223372036854775808,"tree":"%s"}}`, exA, tree), `null`},
+		{"fraction", fmt.Sprintf(`{"evidence":{"kind":"review_receipt","run_id":"%s","review":1.0,"sha256":"%s"}}`, exA, digest), `null`},
+		{"zero", fmt.Sprintf(`{"evidence":{"kind":"review_receipt","run_id":"%s","review":0,"sha256":"%s"}}`, exA, digest), `null`},
+		{"bad digest", fmt.Sprintf(`{"evidence":{"kind":"review_receipt","run_id":"%s","review":1,"sha256":"%s"}}`, exA, tree), `null`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := json.Marshal(exportTerminalStop(json.RawMessage(tc.input)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var a, b any
+			dec := json.NewDecoder(strings.NewReader(string(got)))
+			dec.UseNumber()
+			if err := dec.Decode(&a); err != nil {
+				t.Fatal(err)
+			}
+			dec = json.NewDecoder(strings.NewReader(tc.want))
+			dec.UseNumber()
+			if err := dec.Decode(&b); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(a, b) {
+				t.Fatalf("got %s; want %s", got, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct{ field, value, want string }{
+		{"check", `"a._-Z9"`, `"a._-Z9"`}, {"check", `"-bad"`, `null`},
+		{"check", fmt.Sprintf("%q", strings.Repeat("a", 64)), fmt.Sprintf("%q", strings.Repeat("a", 64))},
+		{"check", fmt.Sprintf("%q", strings.Repeat("a", 65)), `null`},
+		{"status", `0`, `0`}, {"status", `9223372036854775807`, `9223372036854775807`},
+		{"status", `9223372036854775808`, `null`}, {"status", `-1`, `null`}, {"status", `1.5`, `null`},
+	} {
+		input := fmt.Sprintf(`{"evidence":{"kind":"verification_failure","run_id":%q,"pass":1,"tree":%q,%q:%s}}`, exA, tree, tc.field, tc.value)
+		got := exportTerminalStop(json.RawMessage(input)).(object)["evidence"].(object)[tc.field]
+		b, err := json.Marshal(got)
+		if err != nil || string(b) != tc.want {
+			t.Errorf("%s %s: got %s, error %v", tc.field, tc.value, b, err)
+		}
+	}
+	for _, why := range []string{"valid_blocking_verdict", "repair_limit_reached", "no_valid_verdict"} {
+		if exportTerminalStop(json.RawMessage(fmt.Sprintf(`{"repair":{"reason":%q}}`, why))) == nil {
+			t.Errorf("repair reason %s", why)
+		}
+	}
+
+	for _, phase := range []string{"startup", "build", "verification", "review", "commit"} {
+		if exportTerminalStop(json.RawMessage(fmt.Sprintf(`{"phase":%q}`, phase))) == nil {
+			t.Errorf("phase %s", phase)
+		}
+	}
+	for _, stage := range []string{"startup", "builder", "builder_usage_limit", "builder_verify", "tool", "review", "review_verify", "review_retry_verify", "review_only", "commit", "commit_failed"} {
+		if exportTerminalStop(json.RawMessage(fmt.Sprintf(`{"resume_checkpoint":{"run_id":%q,"stage":%q}}`, exA, stage))) == nil {
+			t.Errorf("stage %s", stage)
+		}
+	}
+}
+
+func TestExportResultStopNumberOverflow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	if err := os.WriteFile(path, []byte(`{"outcome":"review_blocked","terminal_stop":{"phase":"review","evidence":{"pass":1e400}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, raw, state := readExportResult(path)
+	if state != "ok" || result["outcome"] != "review_blocked" {
+		t.Fatalf("result %v state %s", result, state)
+	}
+	stop := exportTerminalStop(raw["terminal_stop"]).(object)
+	if stop["phase"] != "review" || stop["evidence"] != nil {
+		t.Fatalf("stop %v", stop)
+	}
+}
