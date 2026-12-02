@@ -40,13 +40,12 @@ An invalid file is refused as `environment/project_config_invalid` with one `lin
 
 ### The command environment of a Build
 
-`kogen intent build`, `kogen intent resume` and `kogen intent resume-corrected` give their commands — the configured setup, fixers and checks and the builder's shell tool — one fixed noninteractive default for four variables of the environment Kogen inherited:
+`kogen intent build`, `kogen intent resume` and `kogen intent resume-corrected` use the inherited environment for configured setup, fixers, checks and the builder's shell tool, with two fixed color rules:
 
-- `FORCE_COLOR` is removed (setting it to `0` would trigger Node's conflict warning with `NO_COLOR`),
-- `NO_COLOR` is `1`,
-- `NPM_CONFIG_PROGRESS` and `npm_config_progress` are `false`.
+- `FORCE_COLOR` is removed (setting it to `0` would trigger Node's conflict warning with `NO_COLOR`).
+- `NO_COLOR` is set to `1`.
 
-Whatever the parent process sets for these four variables, the Build's commands see these values, on a normal Build and on a resume alike. The rest of the inherited environment, including `PATH`, is passed through unchanged, and an assignment inside a command itself (for example `FORCE_COLOR=2 cmd`) keeps its own value. No setting, flag or environment variable changes this default.
+All other inherited entries, including `PATH`, pass through unchanged. Kogen leaves `NPM_CONFIG_PROGRESS` and `npm_config_progress` to the caller: each spelling keeps its inherited value, or stays absent if the caller did not set it. An assignment inside a command (for example `FORCE_COLOR=2 cmd` or `npm_config_progress=false npm test`) still takes precedence.
 
 ### Updating dependencies when files are protected
 
