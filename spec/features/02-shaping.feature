@@ -165,6 +165,7 @@ Feature: Shaping
       Step files: features/steps/is-even__steps.js (new)
       Model: not applicable — a pure function without state
       Scenarios: 3 (3 fail now, 0 pass now)
+      Wrong-implementation control: ran (2 observed step definitions)
       shape {model}/{effort} input={n} cached={n} output={n} reasoning={n} wall_ms={n}
       Next: kogen intent approve is-even
       """
