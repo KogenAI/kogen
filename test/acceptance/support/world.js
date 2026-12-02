@@ -158,8 +158,21 @@ class AcceptanceWorld extends World {
     if (this.toolPath) pieces.unshift(this.toolPath);
     if (this.gitPath) pieces.push(path.dirname(this.gitPath));
     pieces.push('/usr/bin', '/bin', '/usr/sbin', '/sbin');
-    const hidden = this.hiddenPrograms || new Set();
-    return pieces.filter((p, i) => p && pieces.indexOf(p) === i && ![...hidden].some(name => fs.existsSync(path.join(p, name)))).join(path.delimiter);
+    const dirs = [...new Set(pieces.filter(Boolean))];
+    const hidden = [...this.hiddenPrograms];
+    let projection;
+    return dirs.map((dir, index) => {
+      if (!hidden.some(name => fs.existsSync(path.join(dir, name)))) return dir;
+      // Replace each affected entry in place, rather than losing its other tools.
+      // Keep these snapshots until workspace cleanup so earlier children can still use them.
+      projection ??= fs.mkdtempSync(path.join(this.workspace, 'filtered-path-'));
+      const filtered = path.join(projection, String(index));
+      fs.mkdirSync(filtered);
+      for (const name of fs.readdirSync(dir)) {
+        if (!this.hiddenPrograms.has(name)) fs.symlinkSync(path.resolve(dir, name), path.join(filtered, name));
+      }
+      return filtered;
+    }).join(path.delimiter);
   }
 
   env(overrides = {}) {
