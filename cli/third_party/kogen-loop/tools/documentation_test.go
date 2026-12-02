@@ -8,9 +8,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func lookup(t *testing.T, d Documentation, args map[string]any) (map[string]any, string) {
@@ -129,6 +131,9 @@ func TestConnectionRefusalOnThePinnedOriginIsUnreachable(t *testing.T) {
 		len(got["sources"].([]any)) != 0 || got["url"] != base+"/missing" {
 		t.Errorf("result %v", got)
 	}
+	if _, has := got["body_completeness"]; has {
+		t.Errorf("unreachable fetch reports body_completeness: %v", got)
+	}
 }
 
 func TestAFetchURLOutsideThePinnedOriginIsUnsupportedAndNotRequested(t *testing.T) {
@@ -191,6 +196,54 @@ func TestASameOriginRedirectDoesNotForwardUserinfo(t *testing.T) {
 	}
 	if got["status"] != "retrieved" || got["body"] != "land" || got["url"] != origin.URL+"/start" {
 		t.Errorf("result %v", got)
+	}
+}
+
+// redirectChain serves n same-origin redirects: /hop/0 through /hop/(n-1) answer 302 to
+// the next hop, /hop/n answers FINAL.
+func redirectChain(n int) func(w http.ResponseWriter, r *http.Request, base string) {
+	return func(w http.ResponseWriter, r *http.Request, base string) {
+		hop, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/hop/"))
+		if err != nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if hop < n {
+			w.Header().Set("Location", "/hop/"+strconv.Itoa(hop+1))
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		io.WriteString(w, "FINAL")
+	}
+}
+
+func TestAFetchFollowsFiveSameOriginRedirects(t *testing.T) {
+	t.Parallel()
+	origin := newFixtureOrigin(t, redirectChain(5))
+	got, _ := lookup(t, Documentation{}, map[string]any{"operation": "fetch", "url": origin.URL + "/hop/0", "base": origin.URL})
+	if got["status"] != "retrieved" || got["body"] != "FINAL" || got["url"] != origin.URL+"/hop/0" {
+		t.Errorf("result %v", got)
+	}
+	origin.mu.Lock()
+	requests := len(origin.requests)
+	origin.mu.Unlock()
+	if requests != 6 {
+		t.Errorf("the origin was asked %d times, want 6", requests)
+	}
+}
+
+func TestASixthRedirectIsNotFollowed(t *testing.T) {
+	t.Parallel()
+	origin := newFixtureOrigin(t, redirectChain(6))
+	got, _ := lookup(t, Documentation{}, map[string]any{"operation": "fetch", "url": origin.URL + "/hop/0", "base": origin.URL})
+	if got["status"] != "unsupported" || got["error"] != "documentation source unsupported" || got["body"] != "" || got["url"] != origin.URL+"/hop/0" {
+		t.Errorf("result %v", got)
+	}
+	origin.mu.Lock()
+	requests := len(origin.requests)
+	origin.mu.Unlock()
+	if requests != 6 {
+		t.Errorf("the origin was asked %d times, want 6", requests)
 	}
 }
 
@@ -288,5 +341,75 @@ func TestTheDocumentationToolRunsOnlyWhenEnabledAndNeverFailsTheCall(t *testing.
 	off := &Tools{Root: t.TempDir(), Enabled: []string{ReadFileTool}}
 	if out, _ := off.Run(DocumentationTool, map[string]any{"operation": "search"}); out.Text != "error: unknown tool documentation" {
 		t.Errorf("disabled documentation tool answered %q", out.Text)
+	}
+}
+
+// TestDocumentationFetchBodyCompleteness pins body_completeness from read evidence only:
+// EOF below the cap is complete, at the cap only a valid Content-Length decides, and an
+// unframed full buffer is unknown. The full-buffer servers hold the response open after
+// exactly docBodyLimit bytes, so an implementation that reads one byte more blocks until
+// the timeout and reports unreachable instead.
+func TestDocumentationFetchBodyCompleteness(t *testing.T) {
+	t.Parallel()
+	chunk := strings.Repeat("a", 65536)
+	sendCap := func(w http.ResponseWriter, r *http.Request, wait bool) {
+		for sent := 0; sent < docBodyLimit; sent += len(chunk) {
+			if _, err := io.WriteString(w, chunk); err != nil {
+				return
+			}
+		}
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if wait {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+		}
+	}
+	origin := newFixtureOrigin(t, func(w http.ResponseWriter, r *http.Request, base string) {
+		switch r.URL.Path {
+		case "/framed-exact":
+			w.Header().Set("Content-Length", strconv.Itoa(docBodyLimit))
+			sendCap(w, r, false)
+		case "/framed-over":
+			w.Header().Set("Content-Length", strconv.Itoa(docBodyLimit+1))
+			sendCap(w, r, true)
+		case "/unframed-full":
+			sendCap(w, r, true)
+		case "/framed-short":
+			w.Header().Set("Content-Length", "5000")
+			io.WriteString(w, strings.Repeat("b", 5000))
+		case "/chunked-short":
+			io.WriteString(w, strings.Repeat("b", 2500))
+			w.(http.Flusher).Flush()
+			io.WriteString(w, strings.Repeat("b", 2500))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	d := Documentation{Timeout: 8 * time.Second}
+	for _, c := range []struct {
+		path         string
+		completeness string
+		total        int
+	}{
+		{"/framed-exact", "complete", docBodyLimit},
+		{"/framed-over", "capped", docBodyLimit},
+		{"/unframed-full", "unknown", docBodyLimit},
+		{"/framed-short", "complete", 5000},
+		{"/chunked-short", "complete", 5000},
+	} {
+		out, text := lookup(t, d, map[string]any{"operation": "fetch", "url": origin.URL + c.path, "base": origin.URL})
+		if out["status"] != "retrieved" || out["body_completeness"] != c.completeness || rangeInt(t, out, "body_total") != c.total {
+			t.Errorf("%s: status %v completeness %v body_total %v", c.path, out["status"], out["body_completeness"], out["body_total"])
+		}
+		if len(text) > docOutputLimit {
+			t.Errorf("%s: result is %d bytes", c.path, len(text))
+		}
+		if c.total == docBodyLimit && out["truncated"] != true {
+			t.Errorf("%s: full-cap result is not truncated", c.path)
+		}
 	}
 }

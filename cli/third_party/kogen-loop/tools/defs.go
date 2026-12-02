@@ -71,15 +71,15 @@ func pathAndContent(minItems bool) map[string]any {
 }
 
 // Definition returns the model-facing definition of a generic tool: shell, view_image,
-// read_file, write_file, list_files, search_text or documentation. The text is the exact
-// definition Kogen sent at 56eecd57. The second result is false for any other name,
+// read_file, write_file, list_files, search_text or documentation.
+// The second result is false for any other name,
 // including Kogen's workflow tools.
 func Definition(name string) (map[string]any, bool) {
 	switch name {
 	case ShellTool:
 		return fun(name,
-			"Run a command with /bin/sh -c in the repository root, or retrieve it using its handle. Supply exactly one of command or handle. A new command waits up to 45 seconds; retrieval waits up to 30 seconds. Both return immediately on completion; running commands continue and return JSON with status, handle and cumulative output. Retrieval returns running or completed JSON with exit_status and cumulative output. Commands are stopped at round end. stdin is closed; stdout and stderr are combined.",
-			map[string]any{"command": str(), "handle": str()}), true
+			"Run a command with /bin/sh -c in the repository root, or retrieve it using its handle. Supply exactly one of command or handle. A new command waits up to 45 seconds; retrieval waits up to 30 seconds, or 300 seconds for this retrieval only with long_wait: true. Both return immediately on completion; running commands continue and return JSON with status, handle and cumulative output. Retrieval returns running or completed JSON with exit_status and cumulative output. Commands are stopped at round end. stdin is closed; stdout and stderr are combined. Request independent repository searches, file reads and bounded diff inspections in one response as separate tool calls when their arguments are known. If a call depends on an earlier result, wait for that result. Keep writes and effectful shell calls ordered; do not combine effects into a shell script or run them in parallel.",
+			map[string]any{"command": str(), "handle": str(), "long_wait": map[string]any{"type": "boolean"}}), true
 	case ViewImageTool:
 		return fun(name,
 			"View one selected local static non-interlaced RGB8 PNG (1..131072 bytes, dimensions 1..2048) inside the repository root; paths outside it, symlinks leaving it and ~ are refused. Read-only; no capture or provenance inference. Provider preprocessing may change resolution.",

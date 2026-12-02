@@ -50,6 +50,10 @@ type docResult struct {
 	Start, Total, Synth    int
 	BodyOffset, NextOffset int
 	HasNext                bool
+
+	// Completeness is body_completeness of a fetch whose body was read: complete, capped
+	// or unknown. It is empty for every other result.
+	Completeness string
 }
 
 // derive sets next_offset: the first unconsumed source byte, absent at the end.
@@ -76,6 +80,9 @@ func (r docResult) value() map[string]any {
 	}
 	if r.Fetch {
 		v["body_total"] = r.Total
+		if r.Completeness != "" {
+			v["body_completeness"] = r.Completeness
+		}
 		if r.Ranged {
 			v["body_offset"] = r.BodyOffset
 		}
@@ -188,7 +195,7 @@ func (d Documentation) publicSearch(query string) docResult {
 	if prefix == "" {
 		prefix = "https://www.bing.com/search?q="
 	}
-	status, body, err := d.get(prefix+docEscape(query)+"&setlang=en", "")
+	status, body, _, err := d.get(prefix+docEscape(query)+"&setlang=en", "")
 	switch {
 	case err != nil:
 		return docOf("search", "unreachable", query, "", nil, "", false, docUnreachable)
@@ -206,12 +213,12 @@ func (d Documentation) publicFetch(query, u string, rg docRange) docResult {
 	if !docHTTPURL(u) {
 		return docFetchFailure(docUnsupportedResult("fetch", query, u), rg)
 	}
-	status, body, err := d.get(u, "")
-	return classifyFetch(query, u, status, body, err, rg)
+	status, body, completeness, err := d.get(u, "")
+	return classifyFetch(query, u, status, body, completeness, err, rg)
 }
 
 func (d Documentation) basedSearch(query, base string) docResult {
-	status, body, err := d.get(base+"/search?q="+docEscape(query), base)
+	status, body, _, err := d.get(base+"/search?q="+docEscape(query), base)
 	switch {
 	case err != nil:
 		return docOf("search", "unreachable", query, "", nil, "", false, docUnreachable)
@@ -225,11 +232,11 @@ func (d Documentation) basedFetch(query, u, base string, rg docRange) docResult 
 	if !strings.HasPrefix(u, base) || !docSameOrigin(u, base) {
 		return docFetchFailure(docUnsupportedResult("fetch", query, u), rg)
 	}
-	status, body, err := d.get(u, base)
-	return classifyFetch(query, u, status, body, err, rg)
+	status, body, completeness, err := d.get(u, base)
+	return classifyFetch(query, u, status, body, completeness, err, rg)
 }
 
-func classifyFetch(query, u string, status int, raw []byte, err error, rg docRange) docResult {
+func classifyFetch(query, u string, status int, raw []byte, completeness string, err error, rg docRange) docResult {
 	switch {
 	case err != nil:
 		return docFetchFailure(docOf("fetch", "unreachable", query, u, nil, "", false, docUnreachable), rg)
@@ -246,6 +253,7 @@ func classifyFetch(query, u string, status int, raw []byte, err error, rg docRan
 			if at < 0 {
 				r := docOf("fetch", "not_found", query, u, nil, "", true, "find text not found in the page")
 				r.Fetch, r.Ranged, r.Total, r.BodyOffset = true, true, len(text), start
+				r.Completeness = completeness
 				return r
 			}
 			start = at
@@ -260,6 +268,7 @@ func classifyFetch(query, u string, status int, raw []byte, err error, rg docRan
 		}
 	}
 	r.Fetch, r.Ranged, r.Total, r.Start, r.BodyOffset = true, rg.Set, len(text), start, start
+	r.Completeness = completeness
 	return r
 }
 
@@ -353,29 +362,30 @@ func docEscape(s string) string {
 }
 
 // get follows at most five redirects. With a base, no request leaves that origin: a URL
-// outside it ends the walk with status 0.
-func (d Documentation) get(raw, base string) (int, []byte, error) {
+// outside it ends the walk with status 0. The string is the body completeness of the
+// response it returns.
+func (d Documentation) get(raw, base string) (int, []byte, string, error) {
 	current := docCanonical(raw)
-	for left := docRedirects; ; left-- {
+	for left := docRedirects + 1; ; left-- {
 		if left < 1 || base != "" && !docAllowed(current, base) {
-			return 0, nil, nil
+			return 0, nil, "", nil
 		}
-		status, header, body, err := d.once(current)
+		status, header, body, completeness, err := d.once(current)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, "", err
 		}
 		switch status {
 		case 301, 302, 303, 307, 308:
 		default:
-			return status, body, nil
+			return status, body, completeness, nil
 		}
 		location := strings.TrimSpace(header.Get("Location"))
 		if location == "" {
-			return status, body, nil
+			return status, body, completeness, nil
 		}
 		next := docResolve(current, location)
 		if !docHTTPURL(next) || base != "" && !docAllowed(next, base) {
-			return status, body, nil
+			return status, body, completeness, nil
 		}
 		current = next
 	}
@@ -393,7 +403,7 @@ func docResolve(current, location string) string {
 	return docCanonical(base.ResolveReference(ref).String())
 }
 
-func (d Documentation) once(u string) (int, http.Header, []byte, error) {
+func (d Documentation) once(u string) (int, http.Header, []byte, string, error) {
 	timeout := d.Timeout
 	if timeout <= 0 {
 		timeout = 20 * time.Second
@@ -416,21 +426,38 @@ func (d Documentation) once(u string) (int, http.Header, []byte, error) {
 	}
 	req, err := http.NewRequest(http.MethodGet, u, nil)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, "", err
 	}
 	req.Header.Set("User-Agent", agent)
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("Accept-Language", "en")
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, "", err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, docBodyLimit))
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, "", err
 	}
-	return resp.StatusCode, resp.Header, body, nil
+	return resp.StatusCode, resp.Header, body, docCompleteness(len(body), resp.ContentLength), nil
+}
+
+// docCompleteness classifies a body read within docBodyLimit from read evidence only: a
+// body below the cap ended at EOF (complete); at the cap, the response's valid
+// Content-Length decides (equal: complete, above: capped) and nothing else does (unknown).
+// It never asks for a byte beyond the cap.
+func docCompleteness(n int, contentLength int64) string {
+	switch {
+	case n < docBodyLimit:
+		return "complete"
+	case contentLength == docBodyLimit:
+		return "complete"
+	case contentLength > docBodyLimit:
+		return "capped"
+	default:
+		return "unknown"
+	}
 }
 
 // docCanonical lowercases the host and drops any userinfo.

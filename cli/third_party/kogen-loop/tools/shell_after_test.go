@@ -178,11 +178,18 @@ func TestShellWaitRecordsWhyEachWaitEnded(t *testing.T) {
 		t.Fatalf("yield text %q %v", yielded.Text, err)
 	}
 
-	bound := shellWaitOf(t, tl, map[string]any{"handle": env.Handle}, func() {
+	bound := shellWaitOf(t, tl, map[string]any{"handle": env.Handle, "long_wait": false}, func() {
 		clock.next(t, "bound", 30*time.Second).fire <- time.Now()
 	})
 	if b := bound.ShellWait; b == nil || b.EndedBy != api.ShellWaitBound || !b.Spawned.Equal(w.Spawned) {
 		t.Fatalf("bound record %+v", b)
+	}
+
+	longBound := shellWaitOf(t, tl, map[string]any{"handle": env.Handle, "long_wait": true}, func() {
+		clock.next(t, "long bound", 300*time.Second).fire <- time.Now()
+	})
+	if b := longBound.ShellWait; b == nil || b.EndedBy != api.ShellWaitBound || !b.Spawned.Equal(w.Spawned) {
+		t.Fatalf("long bound record %+v", b)
 	}
 
 	release := shellWaitOf(t, tl, map[string]any{"handle": env.Handle}, func() {
@@ -194,12 +201,16 @@ func TestShellWaitRecordsWhyEachWaitEnded(t *testing.T) {
 	if r := release.ShellWait; r == nil || r.EndedBy != api.ShellWaitExit || !r.Spawned.Equal(w.Spawned) {
 		t.Fatalf("release record %+v", r)
 	}
-	again := shellWaitOf(t, tl, map[string]any{"handle": env.Handle}, func() { clock.next(t, "again", 30*time.Second) })
+	again := shellWaitOf(t, tl, map[string]any{"handle": env.Handle, "long_wait": true}, func() {
+		clock.next(t, "again", 300*time.Second)
+	})
 	if a := again.ShellWait; a == nil || a.EndedBy != api.ShellWaitExit || !a.Spawned.Equal(w.Spawned) {
 		t.Fatalf("repeated retrieval record %+v", a)
 	}
 
-	exit := shellWaitOf(t, tl, map[string]any{"command": "exit 3"}, func() { clock.next(t, "exit", 45*time.Second) })
+	exit := shellWaitOf(t, tl, map[string]any{"command": "exit 3", "long_wait": true}, func() {
+		clock.next(t, "exit", 45*time.Second)
+	})
 	if e := exit.ShellWait; e == nil || e.EndedBy != api.ShellWaitExit || e.Spawned.IsZero() || exit.Text != "exit status: 3\n" {
 		t.Fatalf("exit record %+v %q", e, exit.Text)
 	}

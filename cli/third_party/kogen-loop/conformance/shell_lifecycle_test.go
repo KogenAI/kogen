@@ -345,11 +345,11 @@ func TestShellLifecycleCompatibility(t *testing.T) {
 		}
 	}
 	def, ok := tools.Definition(tools.ShellTool)
-	if !ok || !strings.Contains(fmt.Sprint(def["description"]), "A new command waits up to 45 seconds; retrieval waits up to 30 seconds.") {
+	if !ok || !strings.Contains(fmt.Sprint(def["description"]), "A new command waits up to 45 seconds; retrieval waits up to 30 seconds,") {
 		t.Errorf("shell definition %v", def)
 	}
 	props := def["parameters"].(map[string]any)["properties"].(map[string]any)
-	if len(props) != 2 || props["command"] == nil || props["handle"] == nil {
+	if len(props) != 3 || props["command"] == nil || props["handle"] == nil || props["long_wait"] == nil {
 		t.Errorf("shell parameters %v", props)
 	}
 }

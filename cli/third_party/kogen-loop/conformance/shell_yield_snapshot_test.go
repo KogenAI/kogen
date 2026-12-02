@@ -68,6 +68,7 @@ func (s *snapshotRequester) Request(ctx context.Context, r loop.Request) (*provi
 }
 
 func TestShellLifecycleYieldSnapshot(t *testing.T) {
+	t.Parallel()
 	t.Run("discarded", testSnapshotDiscarded)
 	for _, session := range []string{"explicit", "implicit"} {
 		for _, ending := range []string{"no_call", "terminal", "requester", "hook"} {

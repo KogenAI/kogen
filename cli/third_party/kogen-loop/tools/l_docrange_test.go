@@ -216,6 +216,9 @@ func TestLDOCRangeNotFound(t *testing.T) {
 	if _, has := out["next_offset"]; has || out["url"] != o.URL+"/p" || out["untrusted"] != true || out["operation"] != "fetch" {
 		t.Fatalf("metadata: %v", out)
 	}
+	if out["body_completeness"] != "complete" {
+		t.Fatalf("completeness: %v", out)
+	}
 }
 
 func TestLDOCRangeCompatibility(t *testing.T) {
@@ -246,7 +249,7 @@ func TestLDOCRangeCompatibility(t *testing.T) {
 
 	// Bodies pinned from the implementation before ranged reads existed.
 	_, text := fetch("/s")
-	want := `{"body":"small\n","body_total":6,"error":"","operation":"fetch","query":"","sources":[],"status":"retrieved","truncated":false,"untrusted":true,"url":"` + base + `/s"}`
+	want := `{"body":"small\n","body_completeness":"complete","body_total":6,"error":"","operation":"fetch","query":"","sources":[],"status":"retrieved","truncated":false,"untrusted":true,"url":"` + base + `/s"}`
 	if text != want {
 		t.Errorf("small: %s", text)
 	}
@@ -288,6 +291,9 @@ func TestLDOCRangeCompatibility(t *testing.T) {
 	out, _ = lookup(t, d, map[string]any{"operation": "fetch", "url": "ftp://x/y"})
 	if out["status"] != "unsupported" || rangeInt(t, out, "body_total") != 0 {
 		t.Errorf("unsupported fetch: %v", out)
+	}
+	if _, has := out["body_completeness"]; has {
+		t.Errorf("unsupported fetch reports body_completeness: %v", out)
 	}
 }
 

@@ -35,11 +35,11 @@ func TestDocumentationDefaultResults(t *testing.T) {
 		{"search", map[string]any{"operation": "search", "query": "hit", "base": base},
 			`{"body":"","error":"","operation":"search","query":"hit","sources":[{"title":"A","url":"BASE/a"}],"status":"retrieved","truncated":false,"untrusted":false,"url":""}`},
 		{"fetch", map[string]any{"operation": "fetch", "url": base + "/a", "base": base},
-			`{"body":"fact\n","body_total":5,"error":"","operation":"fetch","query":"","sources":[],"status":"retrieved","truncated":false,"untrusted":true,"url":"BASE/a"}`},
+			`{"body":"fact\n","body_completeness":"complete","body_total":5,"error":"","operation":"fetch","query":"","sources":[],"status":"retrieved","truncated":false,"untrusted":true,"url":"BASE/a"}`},
 		{"hostile", map[string]any{"operation": "fetch", "url": base + "/hostile", "base": base},
-			`{"body":"` + marker + `\n","body_total":29,"error":"documentation response untrusted","operation":"fetch","query":"","sources":[],"status":"untrusted","truncated":false,"untrusted":true,"url":"BASE/hostile"}`},
+			`{"body":"` + marker + `\n","body_completeness":"complete","body_total":29,"error":"documentation response untrusted","operation":"fetch","query":"","sources":[],"status":"untrusted","truncated":false,"untrusted":true,"url":"BASE/hostile"}`},
 		{"big", map[string]any{"operation": "fetch", "url": base + "/big", "base": base},
-			`{"body":"` + marker + strings.Repeat("a", (20000+len(marker))/2) + `","body_total":20028,"error":"documentation response untrusted","next_offset":10014,"operation":"fetch","query":"","sources":[],"status":"untrusted","truncated":true,"untrusted":true,"url":"BASE/big"}`},
+			`{"body":"` + marker + strings.Repeat("a", (20000+len(marker))/2) + `","body_completeness":"complete","body_total":20028,"error":"documentation response untrusted","next_offset":10014,"operation":"fetch","query":"","sources":[],"status":"untrusted","truncated":true,"untrusted":true,"url":"BASE/big"}`},
 	}
 	for _, c := range cases {
 		if got := norm(Documentation{}.Lookup(c.args)); got != c.want {
