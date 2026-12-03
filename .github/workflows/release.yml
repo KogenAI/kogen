@@ -1,12 +1,12 @@
 name: release
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'candidate-v*']
   pull_request:
 
 jobs:
   build:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'candidate-')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -16,15 +16,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: sh packaging/release.sh --version "$GITHUB_REF_NAME" --output "$RUNNER_TEMP/release"
+      - run: sh packaging/release.sh --version "${GITHUB_REF_NAME#candidate-}" --output "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
           name: release
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error
+      - name: record candidate identity
+        run: |
+          {
+            echo "run_id: $GITHUB_RUN_ID"
+            echo "artifact_id: ${{ steps.upload.outputs.artifact-id }}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   install-check:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'candidate-')
     needs: build
     strategy:
       fail-fast: false
@@ -44,10 +51,10 @@ jobs:
         run: |
           set -e
           prefix=$(mktemp -d)
-          sh release/install-kogen.sh --from release --version "$GITHUB_REF_NAME" --prefix "$prefix"
+          sh release/install-kogen.sh --from release --version "${GITHUB_REF_NAME#candidate-}" --prefix "$prefix"
           export PATH="$prefix/bin:$PATH"
           second=$(kogen --version | cut -d' ' -f2)
-          test "$second" = "$GITHUB_REF_NAME"
+          test "$second" = "${GITHUB_REF_NAME#candidate-}"
           kogen help >/dev/null
 
   pr-check:
@@ -74,20 +81,19 @@ jobs:
           kogen help >/dev/null
 
   draft-release:
-    if: github.event_name == 'push'
-    needs: install-check
+    if: github.event_name == 'push' && !startsWith(github.ref_name, 'candidate-')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: release
-          path: release
-      - name: create draft release
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: publish the qualified candidate archives
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" \
-            release/kogen-"$GITHUB_REF_NAME"-*.tar.gz release/SHA256SUMS release/install-kogen.sh
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node packaging/publish-release.cjs publish --tag "$GITHUB_REF_NAME"
