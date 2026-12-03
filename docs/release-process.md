@@ -3,7 +3,7 @@
 A release is built and qualified once as a signed candidate and then published
 byte-for-byte as the final release. EU2 (host `kogen-studio-loops-eu2`, Linux
 x86-64) is the sole release owner: it holds the GPG signer and the enrolled SSH
-key. There is no final rebuild.
+key. GitHub Actions runs only on pushes of candidate and final release tags.
 
 ## Candidate tag
 
@@ -80,8 +80,8 @@ there, never the caller's keyring.
 
 ## Publishing
 
-On the final tag push the `draft-release` job runs exactly this single step
-command with only the job `GITHUB_TOKEN`:
+On a final tag push, the `publish` job runs this command with the job
+`GITHUB_TOKEN`:
 
 ```sh
 node packaging/publish-release.cjs publish --tag "$GITHUB_REF_NAME"

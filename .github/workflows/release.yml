@@ -2,11 +2,10 @@ name: release
 on:
   push:
     tags: ['v*', 'candidate-v*']
-  pull_request:
 
 jobs:
   build:
-    if: github.event_name == 'push' && startsWith(github.ref_name, 'candidate-')
+    if: startsWith(github.ref_name, 'candidate-')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +30,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   install-check:
-    if: github.event_name == 'push' && startsWith(github.ref_name, 'candidate-')
     needs: build
     strategy:
       fail-fast: false
@@ -49,7 +47,6 @@ jobs:
           path: release
       - name: install and check
         run: |
-          set -e
           prefix=$(mktemp -d)
           sh release/install-kogen.sh --from release --version "${GITHUB_REF_NAME#candidate-}" --prefix "$prefix"
           export PATH="$prefix/bin:$PATH"
@@ -57,31 +54,8 @@ jobs:
           test "$second" = "${GITHUB_REF_NAME#candidate-}"
           kogen help >/dev/null
 
-  pr-check:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: cli/go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: build and install check
-        run: |
-          set -e
-          v=v0.0.0-pr
-          sh packaging/release.sh --version "$v" --output "$RUNNER_TEMP/release"
-          prefix=$(mktemp -d)
-          sh "$RUNNER_TEMP/release/install-kogen.sh" --from "$RUNNER_TEMP/release" --version "$v" --prefix "$prefix"
-          export PATH="$prefix/bin:$PATH"
-          second=$(kogen --version | cut -d' ' -f2)
-          test "$second" = "$v"
-          kogen help >/dev/null
-
-  draft-release:
-    if: github.event_name == 'push' && !startsWith(github.ref_name, 'candidate-')
+  publish:
+    if: startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

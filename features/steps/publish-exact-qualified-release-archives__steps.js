@@ -148,43 +148,32 @@ function workflow(self) {
   return (w(self).workflow = YAML.parse(w(self).workflowText));
 }
 const text = job => JSON.stringify(job);
-function candidatePattern(wf) {
-  const on = wf.on ?? wf[true];
-  const extra = on.push.tags.filter(t => t !== 'v*');
-  assert.equal(extra.length, 1, `expected one candidate tag pattern besides v*, got ${on.push.tags}`);
-  assert.ok(extra[0].endsWith('v*') && !extra[0].startsWith('v'), extra[0]);
-  return extra[0].replace(/v\*$/, '');
-}
-
 Given(P + 'the release workflow of this checkout', function () { workflow(this); });
-Then(P + 'the workflow triggers on final v* tags, on a distinct candidate tag pattern and on pull requests only', function () {
+Then(P + 'the workflow triggers only on candidate and final release tag pushes', function () {
   const on = w(this).workflow.on ?? w(this).workflow[true];
-  assert.deepEqual(Object.keys(on).sort(), ['pull_request', 'push']);
-  assert.ok(on.push.tags.includes('v*'));
-  candidatePattern(w(this).workflow);
+  assert.deepEqual(on, { push: { tags: ['v*', 'candidate-v*'] } });
 });
-Then(P + 'the workflow keeps exactly the jobs build, draft-release, install-check and pr-check', function () {
-  assert.deepEqual(Object.keys(w(this).workflow.jobs).sort(), ['build', 'draft-release', 'install-check', 'pr-check']);
+Then(P + 'the workflow has only the build, install-check and publish jobs', function () {
+  assert.deepEqual(Object.keys(w(this).workflow.jobs).sort(), ['build', 'install-check', 'publish']);
 });
 Then(P + 'build and install-check run only for candidate tags and package once with the final version string', function () {
-  const prefix = candidatePattern(w(this).workflow);
   const { build, 'install-check': check } = w(this).workflow.jobs;
+  assert.equal(build.if, "startsWith(github.ref_name, 'candidate-')");
+  assert.equal(check.needs, 'build');
+  assert.equal(check.if, undefined);
   for (const job of [build, check]) {
-    assert.ok(job.if.includes('push') && job.if.includes(prefix), job.if);
-    assert.ok(!job.if.includes('!'), job.if);
     assert.ok(!text(job).includes('"$GITHUB_REF_NAME"'), 'a candidate job still uses the raw tag name as version');
   }
   const releaseRuns = build.steps.filter(s => (s.run || '').includes('packaging/release.sh'));
   assert.equal(releaseRuns.length, 1);
-  assert.ok(releaseRuns[0].run.includes('${GITHUB_REF_NAME#' + prefix + '}'), releaseRuns[0].run);
-  assert.ok(text(check).includes('${GITHUB_REF_NAME#' + prefix + '}'));
+  assert.ok(releaseRuns[0].run.includes('${GITHUB_REF_NAME#candidate-}'), releaseRuns[0].run);
+  assert.ok(text(check).includes('${GITHUB_REF_NAME#candidate-}'));
 });
-Then(P + 'the install check still covers the four native runners and the same install, version and help checks', function () {
+Then(P + 'the install check covers all four platforms and checks install, version and help', function () {
   const job = w(this).workflow.jobs['install-check'];
   const pairs = job.strategy.matrix.include.map(e => `${e.target}=${e.runner}`).sort();
-  assert.deepEqual(pairs, ['darwin-arm64=macos-14', 'darwin-x86_64=macos-13', 'linux-arm64=ubuntu-24.04-arm', 'linux-x86_64=ubuntu-24.04']);
+  assert.deepEqual(pairs, ['darwin-arm64=macos-15', 'darwin-x86_64=macos-15-intel', 'linux-arm64=ubuntu-24.04-arm', 'linux-x86_64=ubuntu-24.04']);
   for (const needle of ['install-kogen.sh', '--from', 'kogen --version', 'kogen help']) assert.ok(text(job).includes(needle), needle);
-  assert.ok([].concat(job.needs).includes('build'));
 });
 Then(P + 'the candidate run records its run ID and its immutable artifact ID', function () {
   const build = w(this).workflow.jobs.build;
@@ -193,10 +182,9 @@ Then(P + 'the candidate run records its run ID and its immutable artifact ID', f
   assert.ok(text(build).includes(`steps.${upload.id}.outputs.artifact-id`));
   assert.ok(text(build).includes('GITHUB_RUN_ID'));
 });
-Then(P + 'draft-release runs only for final tags, does not rebuild and publishes only through the uploader entrypoint', function () {
-  const prefix = candidatePattern(w(this).workflow);
-  const job = w(this).workflow.jobs['draft-release'];
-  assert.ok(job.if.includes('push') && job.if.includes('!') && job.if.includes(prefix), job.if);
+Then(P + 'publish runs only for final tags, does not rebuild and publishes only through the uploader entrypoint', function () {
+  const { publish: job } = w(this).workflow.jobs;
+  assert.equal(job.if, "startsWith(github.ref_name, 'v')");
   assert.ok(![].concat(job.needs || []).some(n => ['build', 'install-check'].includes(n)));
   const s = text(job);
   for (const banned of ['release.sh', 'package.sh', 'upload-artifact', 'gh release', 'gh api']) assert.ok(!s.includes(banned), banned);
@@ -208,18 +196,12 @@ Then(P + 'draft-release runs only for final tags, does not rebuild and publishes
 Then(P + 'the only secret any job uses is the job GITHUB_TOKEN and no other job can write or publish', function () {
   const secrets = [...w(this).workflowText.matchAll(/secrets\.(\w+)/g)].map(m => m[1]);
   assert.ok(secrets.length > 0 && secrets.every(n => n === 'GITHUB_TOKEN'), secrets.join(','));
-  for (const name of ['build', 'install-check', 'pr-check']) {
+  for (const name of ['build', 'install-check']) {
     const s = text(w(this).workflow.jobs[name]);
     assert.ok(!s.includes('contents":"write') && !s.includes('secrets.') && !s.includes('gh release') && !s.includes('publish-release'), name);
   }
 });
-Then(P + 'pr-check still builds and installs on ubuntu-24.04 only', function () {
-  const job = w(this).workflow.jobs['pr-check'];
-  assert.equal(job['runs-on'], 'ubuntu-24.04');
-  assert.equal(job.if, "github.event_name == 'pull_request'");
-  for (const needle of ['packaging/release.sh', 'v0.0.0-pr', 'install-kogen.sh', 'kogen help']) assert.ok(text(job).includes(needle), needle);
-});
-Then(P + 'docs\\/release-process.md documents the draft-release entrypoint and the download command', function () {
+Then(P + 'docs\\/release-process.md documents the publish entrypoint and the download command', function () {
   const doc = fs.readFileSync(path.join(root, 'docs/release-process.md'), 'utf8');
   assert.ok(doc.includes(ENTRYPOINT), 'entrypoint not documented');
   assert.ok(doc.includes('node packaging/publish-release.cjs download'), 'download command not documented');

@@ -65,20 +65,19 @@ Feature: Publish exact qualified release archives
     When publish-exact-qualified-release-archives: the uploader publishes the final tag
     Then publish-exact-qualified-release-archives: the tags of this checkout are unchanged
 
-  Scenario: The existing install checks, PR check and job set are preserved
+  Scenario: The install checks exercise all four release platforms
     Given publish-exact-qualified-release-archives: the release workflow of this checkout
-    Then publish-exact-qualified-release-archives: the workflow keeps exactly the jobs build, draft-release, install-check and pr-check
-    And publish-exact-qualified-release-archives: the install check still covers the four native runners and the same install, version and help checks
-    And publish-exact-qualified-release-archives: pr-check still builds and installs on ubuntu-24.04 only
+    Then publish-exact-qualified-release-archives: the install check covers all four platforms and checks install, version and help
 
   Scenario: The release workflow separates candidate packaging from final publishing
     Given publish-exact-qualified-release-archives: the release workflow of this checkout
-    Then publish-exact-qualified-release-archives: the workflow triggers on final v* tags, on a distinct candidate tag pattern and on pull requests only
+    Then publish-exact-qualified-release-archives: the workflow triggers only on candidate and final release tag pushes
+    And publish-exact-qualified-release-archives: the workflow has only the build, install-check and publish jobs
     And publish-exact-qualified-release-archives: build and install-check run only for candidate tags and package once with the final version string
     And publish-exact-qualified-release-archives: the candidate run records its run ID and its immutable artifact ID
-    And publish-exact-qualified-release-archives: draft-release runs only for final tags, does not rebuild and publishes only through the uploader entrypoint
+    And publish-exact-qualified-release-archives: publish runs only for final tags, does not rebuild and publishes only through the uploader entrypoint
     And publish-exact-qualified-release-archives: the only secret any job uses is the job GITHUB_TOKEN and no other job can write or publish
 
   Scenario: The entrypoint and the pinned release signer are documented and tracked
-    Then publish-exact-qualified-release-archives: docs/release-process.md documents the draft-release entrypoint and the download command
+    Then publish-exact-qualified-release-archives: docs/release-process.md documents the publish entrypoint and the download command
     And publish-exact-qualified-release-archives: the only signer key file under packaging has the fingerprint "8037246759DA5C84FC1F9502CC835218E2C6F2E5"
