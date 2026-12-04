@@ -20,6 +20,8 @@ Feature: Committing
       """
       building is-even
       landed is-even {sha8} (Build {id8})
+        build model: chatgpt/gpt-6.1-sol (medium)
+        review model: chatgpt/gpt-6.1-terra (medium)
         checks: acceptance 3/3, model not applicable, test passed
         checks, before the Build → after (verification pass 1):
           1. test: passed → passed

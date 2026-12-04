@@ -31,7 +31,7 @@ func TestBuildLandsOneCommitAndReturnsExitZero(t *testing.T) {
 		t.Fatalf("exit %d err %v\n%s", a.exit, a.err, a.out)
 	}
 	id := buildID(t, a.out.String())
-	re := regexp.MustCompile(`^building fixture\nlanded fixture [0-9a-f]{8} \(Build ` + id + `\)\n  checks: acceptance 2/2, model not applicable\n  review: approved\n`)
+	re := regexp.MustCompile(`^building fixture\nlanded fixture [0-9a-f]{8} \(Build ` + id + `\)\n  build model: chatgpt/gpt-6\.1-sol \(medium\)\n  review model: chatgpt/gpt-6\.1-terra \(medium\)\n  checks: acceptance 2/2, model not applicable\n  review: approved\n`)
 	if !re.MatchString(a.out.String()) {
 		t.Fatalf("stdout %q", a.out)
 	}
