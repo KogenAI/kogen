@@ -47,6 +47,36 @@ run_live_init() {
   fi
 }
 
+# ChatGPT readiness from `kogen provider list`: the ordinary interactive login, or a fresh managed
+# access snapshot the release runner wrote through KOGEN_LIVE_CREDENTIALS.
+chatgpt_managed() {
+  printf '%s\n' "$1" | grep -q '^chatgpt: managed access snapshot fresh ('
+}
+
+chatgpt_ready() {
+  printf '%s\n' "$1" | grep -q '^chatgpt: signed in' || chatgpt_managed "$1"
+}
+
+# A managed snapshot line, whatever its state, keeps the chatgpt route: a refused snapshot is never
+# rescued by a saved Claude Code token.
+live_route() {
+  if printf '%s\n' "$1" | grep -q '^claude-code: token saved (not verified)$' &&
+    ! printf '%s\n' "$1" | grep -q '^chatgpt: signed in' &&
+    ! printf '%s\n' "$1" | grep -q '^chatgpt: managed access snapshot'; then
+    printf 'claude-code\n'
+  else
+    printf 'chatgpt\n'
+  fi
+}
+
+# The run home's managed snapshot is its own regular access-only file: never a symbolic link to the
+# refresh owner's state and never refresh-bearing.
+managed_snapshot_isolated() {
+  snapshot="$HOME/.kogen/credentials/chatgpt.json"
+  [ -f "$snapshot" ] && [ ! -L "$snapshot" ] &&
+    python3 -c 'import json, sys; c = json.load(open(sys.argv[1])); sys.exit(not isinstance(c, dict) or "refresh_token" in c)' "$snapshot"
+}
+
 # The card and reviewed files can quote the behaviour under test. They are
 # retained as evidence and are still covered by the credential scan.
 claude_route_outputs_clean() (

@@ -19,14 +19,21 @@
 # credentials into the fresh HOME instead (for an unattended rerun by the implementer).
 #
 # The run proves the route the run home's login selects, read from `kogen provider list` after
-# step 2: "claude-code" when the list has `claude-code: token saved (not verified)` and no
-# `chatgpt: signed in` line, otherwise "chatgpt".
+# step 2: "claude-code" when the list has `claude-code: token saved (not verified)` and no line
+# starting `chatgpt: signed in` or `chatgpt: managed access snapshot`, whatever its state, otherwise
+# "chatgpt"; a refused managed snapshot never falls back to another route.
 #   (a) Claude Code only: a seat's Claude Code token arrives through KOGEN_LIVE_CREDENTIALS, e.g.
 #         KOGEN_LIVE_CREDENTIALS='kogen provider login claude-code < <token file>' \
 #           sh test/live/real-use.sh <project> <archive-url>
 #       init writes `executor: claude-code` for shape, build and review and installs Kogen's managed
 #       Claude Code runtime; the Build's model work is its executor_round events.
-#   (b) ChatGPT: the browser login, or KOGEN_LIVE_CREDENTIALS writing ~/.kogen/credentials/chatgpt.json.
+#   (b) ChatGPT: the browser login, or KOGEN_LIVE_CREDENTIALS writing ~/.kogen/credentials/chatgpt.json:
+#       an ordinary profile, or a managed access snapshot (mode "managed_access", provider "chatgpt",
+#       access_token and expires_at, no refresh_token) as a regular file the command derives from the
+#       operator's one dedicated local refresh owner outside the repository; that state, its OAuth
+#       refresh value and any link to it never enter the run home. A fresh snapshot lists as
+#       `chatgpt: managed access snapshot fresh (...)` and satisfies readiness; a stale, malformed,
+#       foreign-provider or refresh-bearing one stops the run at the `chatgpt: signed in` check.
 #       init writes `provider: chatgpt` for the three roles; the Build's model work is its tool_call
 #       events.
 set -eu
@@ -79,14 +86,13 @@ else
 fi
 list=$(kogen provider list) || fail "kogen provider list failed"
 printf '%s\n' "$list" > "$run_dir/provider-list.out"
-if printf '%s\n' "$list" | grep -q '^claude-code: token saved (not verified)$' && ! printf '%s\n' "$list" | grep -q '^chatgpt: signed in'; then
-  route=claude-code
-else
-  route=chatgpt
-fi
+route=$(live_route "$list")
 say "route: $route"
 if [ "$route" = claude-code ]; then
   check 'printf "%s\n" "$list" | grep -q "^claude-code: token saved (not verified)$"' "kogen provider list shows claude-code: token saved (not verified)"
+elif chatgpt_managed "$list"; then
+  check 'chatgpt_managed "$list"' "kogen provider list shows chatgpt: managed access snapshot fresh"
+  check 'managed_snapshot_isolated' "the managed ChatGPT snapshot is the run home's own access-only file"
 else
   check 'printf "%s\n" "$list" | grep -q "^chatgpt: signed in"' "kogen provider list shows chatgpt: signed in"
 fi
