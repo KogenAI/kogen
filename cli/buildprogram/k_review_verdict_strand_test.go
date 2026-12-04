@@ -153,10 +153,10 @@ func confirmingReviewer(t *testing.T, f *fakeProvider, partsGlob string) handler
 	}
 }
 
-// TestKReviewVerdictStrandPinnedResume: two successive verdictless reviewers of one completed
-// green pass, with pinned source delivered by native prefill around the forced turn, leave an
-// exact-green review-only checkpoint with the automatic retry spent; the real `kogen intent
-// resume` starts one fresh review whose early approval, with pinned parts unread, is refused and
+// TestKReviewVerdictStrandPinnedResume: four successive verdictless reviewers of one completed
+// green pass, with pinned source delivered by native prefill around review 2's forced turn,
+// leave an exact-green review-only checkpoint with the automatic retries spent; the real `kogen
+// intent resume` starts one fresh review whose early approval, with pinned parts unread, is refused and
 // names them, and which then obtains a valid verdict and lands only the reviewed green tree, with
 // no builder round and no completed verification rerun. It asserts outcomes (kogen-build's part
 // files, prefill and reset handoff, events, results, Git state), not kogen-review's request
@@ -176,6 +176,8 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	f.then(f.calls("shell", map[string]any{"command": "git status --short; ls"}),
 		filler(f, 150_000), filler(f, 150_000), filler(f, 150_000),
 		prose(strings.Repeat("Everything is fine. ", 5_000)), prose("really done"))
+	// Reviews 3 and 4, the further automatic retries: two prose-only turns each.
+	f.then(prose("a"), prose("b"), prose("c"), prose("d"))
 	start := e.head()
 	code, out := e.cli(bin, "intent", "build", testSlug)
 	if code != 1 || !strings.Contains(out, "candidate/review_invalid") {
@@ -206,7 +208,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 		t.Fatal("no review_source_prefill event of review 2")
 	}
 	faults := eventsNamed(events, "provider_fault")
-	eq(t, "provider faults, one per review", len(faults), 2)
+	eq(t, "provider faults, one per review", len(faults), 4)
 	for i, ev := range faults {
 		eq(t, "fault of review", ev["review"], any(float64(i+1)))
 		eq(t, "fault", ev["fault"], any("forced_tool_not_called"))
@@ -238,7 +240,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 			lastForced[key] = req
 		}
 	}
-	eq(t, "reviewer conversations", len(keys), 2)
+	eq(t, "reviewer conversations", len(keys), 4)
 	for i, key := range keys {
 		if lastForced[key] == nil {
 			t.Fatalf("review %d's conversation has no forced reminder: no request names submit_review, or read_file while pinned parts are unread, as its tool choice", i+1)
@@ -260,12 +262,12 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	}
 	eq(t, "discarded paths", paths, []string{"deleted:README.md", "modified:app.txt", "modified:features/steps/integration_steps.js", "added:notes.txt"})
 	only := eventsNamed(events, "review_only")
-	eq(t, "review-only events", len(only), 2)
+	eq(t, "review-only events", len(only), 4)
 	eq(t, "first next", only[0]["next"], any("automatic"))
-	eq(t, "second eligible", only[1]["eligible"], any(true))
-	eq(t, "second next", only[1]["next"], any("stop"))
-	eq(t, "no further review started", len(eventsNamed(events, "review_retry")), 1)
-	eq(t, "tree of review 2's stop", only[1]["tree"], any(green))
+	eq(t, "second eligible", only[3]["eligible"], any(true))
+	eq(t, "second next", only[3]["next"], any("stop"))
+	eq(t, "no further review started", len(eventsNamed(events, "review_retry")), 3)
+	eq(t, "tree of review 4's stop", only[3]["tree"], any(green))
 	_, state := e.checkpoint(id)
 	cont := state["continuation"].(map[string]any)
 	eq(t, "stage", cont["stage"], any("review_only"))
@@ -273,10 +275,10 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	eq(t, "preserved green pass", cont["pass"].(map[string]any)["green"], any(true))
 	rr := state["review_retry"].(map[string]any)
 	eq(t, "automatic spent", rr["automatic"], any(true))
-	eq(t, "invalid reviews", len(rr["invalid"].([]any)), 2)
+	eq(t, "invalid reviews", len(rr["invalid"].([]any)), 4)
 	res := e.result(id)
 	eq(t, "outcome", res["outcome"], any("review_invalid"))
-	eq(t, "reviews", res["reviews"], any(float64(2)))
+	eq(t, "reviews", res["reviews"], any(float64(4)))
 	eq(t, "passes", res["passes"], any(float64(1)))
 	eq(t, "candidate preserved", e.read("app.txt"), strandFile())
 	eq(t, "README preserved", e.read("README.md"), "# Fixture project\n")
@@ -290,7 +292,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	// refused; it then reads every part it cannot confirm was delivered and approves.
 	before, reviewBefore := f.count(), len(reqs)
 	early := f.call("submit_review", map[string]any{"verdict": "approve", "findings": []any{}})
-	partsGlob := filepath.Join(e.root, ".kogen/local/runs/*/review-source/3-"+green)
+	partsGlob := filepath.Join(e.root, ".kogen/local/runs/*/review-source/5-"+green)
 	f.then(sse(early))
 	f.then(repeatHandler(confirmingReviewer(t, f, partsGlob), 80)...)
 	code, out = e.cli(bin, "intent", "resume", id)
@@ -301,8 +303,8 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	eq(t, "every new request is the fresh review's", f.count()-before, len(f.reviewRequests())-reviewBefore)
 	reqs = f.reviewRequests()
 	third := reqs[reviewBefore]
-	parts3 := strandParts(t, filepath.Join(e.runPath(resumed, "review-source"), "3-"+green), 3)
-	dirName := "3-" + green
+	parts3 := strandParts(t, filepath.Join(e.runPath(resumed, "review-source"), "5-"+green), 5)
+	dirName := "5-" + green
 	// The early approval is refused, naming at least one part that the first request's prefill
 	// did not carry.
 	var refusal string
@@ -338,14 +340,14 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 		}
 	}
 	if named == 0 {
-		t.Fatalf("the refusal of the approval with unread parts names no review 3 part path:\n%s", refusal)
+		t.Fatalf("the refusal of the approval with unread parts names no review 5 part path:\n%s", refusal)
 	}
 	for i := 0; i < reviewBefore; i++ {
 		if cacheKey(reqs[i]) == cacheKey(third) {
-			t.Fatalf("review 3 reused the conversation identity of request %d", i)
+			t.Fatalf("review 5 reused the conversation identity of request %d", i)
 		}
 	}
-	lacks(t, "review 3", requestText(third), "function_call")
+	lacks(t, "review 5", requestText(third), "function_call")
 	revents := e.events(resumed)
 	for _, name := range []string{"pass", "command", "command_result", "executor_round"} {
 		eq(t, name+" events in the resumed run", len(eventsNamed(revents, name)), 0)
@@ -353,14 +355,14 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	rres := e.result(resumed)
 	eq(t, "outcome", rres["outcome"], any("landed"))
 	eq(t, "resumed from", rres["resumed_from"], any(id))
-	eq(t, "reviews", rres["reviews"], any(float64(3)))
+	eq(t, "reviews", rres["reviews"], any(float64(5)))
 	eq(t, "no new pass", rres["passes"], any(float64(1)))
 	retries := eventsNamed(revents, "review_retry")
 	eq(t, "retry events", len(retries), 1)
 	eq(t, "retry kind", retries[0]["kind"], any("resume"))
 	verdicts := eventsNamed(revents, "review")
 	eq(t, "verdict events", len(verdicts), 1)
-	eq(t, "approved review", verdicts[0]["review"], any(float64(3)))
+	eq(t, "approved review", verdicts[0]["review"], any(float64(5)))
 	eq(t, "approved tree", verdicts[0]["tree"], any(green))
 	var material map[string]any
 	for _, ev := range eventsNamed(revents, "review_material") {

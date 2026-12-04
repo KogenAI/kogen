@@ -63,17 +63,22 @@ func (e *env) cli(bin string, args ...string) (int, string) {
 
 var buildIDOf = regexp.MustCompile(`\(Build ([0-9a-f]{8})\)`)
 
-// stopAfterTwoInvalidReviews runs `kogen intent build` until review 1 and its one fresh
-// replacement have both ended without a verdict, and returns the stopped Build's id.
-func (e *env) stopAfterTwoInvalidReviews(bin string) string {
+// stopAfterFourInvalidReviews runs `kogen intent build` until review 1 and its three fresh
+// replacements have all ended without a verdict, and returns the stopped Build's id.
+func (e *env) stopAfterFourInvalidReviews(bin string) string {
 	e.t.Helper()
 	e.credentials()
 	f := e.prov
 	f.then(landScript(f)...)
 	f.then(f.calls("read_file", map[string]any{"path": "app.txt"}, "list_files", map[string]any{"path": "."}, "search_text", map[string]any{"query": "candidate"}),
 		prose("All good."), prose("Still good."), // review 1: read-only tools, then two prose-only turns
+		// review 2: a refused verdict, supplied once more than the correction cap (three) so it is exhausted
 		submit(f, "approve", finding("blocking", "An approve verdict cannot contain a blocking finding.")),
-		submit(f, "approve", finding("blocking", "An approve verdict cannot contain a blocking finding."))) // review 2
+		submit(f, "approve", finding("blocking", "An approve verdict cannot contain a blocking finding.")),
+		submit(f, "approve", finding("blocking", "An approve verdict cannot contain a blocking finding.")),
+		submit(f, "approve", finding("blocking", "An approve verdict cannot contain a blocking finding.")),
+		prose("a"), prose("b"), // review 3: two prose-only turns
+		prose("c"), prose("d")) // review 4: two prose-only turns
 	start := e.head()
 	code, out := e.cli(bin, "intent", "build", testSlug)
 	if code != 1 || !strings.Contains(out, "candidate/review_invalid: the reviewer did not return a valid verdict; edits are left in place") {
@@ -86,7 +91,7 @@ func (e *env) stopAfterTwoInvalidReviews(bin string) string {
 	if m == nil {
 		e.t.Fatalf("no Build id in\n%s", out)
 	}
-	eq(e.t, "review requests", len(f.reviewRequests()), 5)
+	eq(e.t, "review requests", len(f.reviewRequests()), 11)
 	return m[1]
 }
 
@@ -141,16 +146,16 @@ func (e *env) snapshot() checkoutSnapshot {
 	return c
 }
 
-// TestKReviewRetryReviewOnlyResume: after both automatic conversations fail, the stop keeps
-// the green tree and a durable review-only checkpoint; the real `kogen intent resume` starts
-// one fresh review of that unchanged checkout, with no builder round and no rerun of the
-// completed checks, and never grants another automatic retry: review 3 ending invalid stops
-// without a review 4, and one more explicit resume approves and lands.
+// TestKReviewRetryReviewOnlyResume: after the first review and its three automatic fresh
+// reviews fail, the stop keeps the green tree and a durable review-only checkpoint; the real
+// `kogen intent resume` starts one fresh review of that unchanged checkout, with no builder
+// round and no rerun of the completed checks, and never grants another automatic retry: review
+// 5 ending invalid stops without a review 6, and one more explicit resume approves and lands.
 func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	t.Parallel()
 	bin := buildKogen(t)
 	e := newEnv(t)
-	id := e.stopAfterTwoInvalidReviews(bin)
+	id := e.stopAfterFourInvalidReviews(bin)
 	f := e.prov
 	_, state := e.checkpoint(id)
 	cont := state["continuation"].(map[string]any)
@@ -158,22 +163,22 @@ func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	eq(t, "preserved green tree", cont["pass"].(map[string]any)["tree"], any(treeOfCandidate(e)))
 	eq(t, "candidate preserved", e.read("app.txt"), "candidate\n")
 	eq(t, "review-only outcome", e.result(id)["outcome"], any("review_invalid"))
-	eq(t, "reviews so far", e.result(id)["reviews"], any(float64(2)))
+	eq(t, "reviews so far", e.result(id)["reviews"], any(float64(4)))
 	eq(t, "passes so far", e.result(id)["passes"], any(float64(1)))
 	facts := e.jsonFile(filepath.Join(e.root, ".kogen/local/facts", id+".json"))
 	eq(t, "resume status", facts["resume_status"], any("potentially_available"))
 	start := e.head()
 	before := f.count()
 
-	// Review 3 ends invalid: no automatic review 4.
+	// Review 5 ends invalid: no automatic review 6.
 	f.then(prose("a"), prose("b"))
 	code, out := e.cli(bin, "intent", "resume", id)
 	if code != 1 || !strings.Contains(out, "candidate/review_invalid") {
 		t.Fatalf("resume exit %d\n%s", code, out)
 	}
 	eq(t, "head", e.head(), start)
-	eq(t, "requests of review 3 only", f.count()-before, 2)
-	eq(t, "review requests", len(f.reviewRequests()), 7)
+	eq(t, "requests of review 5 only", f.count()-before, 2)
+	eq(t, "review requests", len(f.reviewRequests()), 13)
 	second := buildIDOf.FindStringSubmatch(out)[1]
 	if second == id {
 		t.Fatal("the resume reused the stopped run")
@@ -183,14 +188,14 @@ func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	rr := state["review_retry"].(map[string]any)
 	eq(t, "automatic spent", rr["automatic"], any(true))
 	lineage := rr["invalid"].([]any)
-	eq(t, "lineage", len(lineage), 3)
-	last := lineage[2].(map[string]any)
-	eq(t, "review 3 reason", last["reason"], any("no_tool_reminder_exhausted"))
-	eq(t, "review 3 stopped", last["next"], any("stop"))
-	eq(t, "review 3 run", last["run"], any(second))
-	eq(t, "reviews", e.result(second)["reviews"], any(float64(3)))
+	eq(t, "lineage", len(lineage), 5)
+	last := lineage[4].(map[string]any)
+	eq(t, "review 5 reason", last["reason"], any("no_tool_reminder_exhausted"))
+	eq(t, "review 5 stopped", last["next"], any("stop"))
+	eq(t, "review 5 run", last["run"], any(second))
+	eq(t, "reviews", e.result(second)["reviews"], any(float64(5)))
 
-	// A further explicit resume is allowed: review 4 approves the unchanged candidate.
+	// A further explicit resume is allowed: review 6 approves the unchanged candidate.
 	before = f.count()
 	f.then(submit(f, "approve", finding("note", "fine")))
 	code, out = e.cli(bin, "intent", "resume", second)
@@ -203,18 +208,18 @@ func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	// One new request, the fresh review: the builder did not run again.
 	eq(t, "requests", f.count()-before, 1)
 	reqs := f.reviewRequests()
-	eq(t, "review requests", len(reqs), 8)
-	fourth := reqs[7]
+	eq(t, "review requests", len(reqs), 14)
+	fourth := reqs[13]
 	eq(t, "fresh conversation", len(requestInput(fourth)), 1)
 	eq(t, "same material", jsonOf(requestInput(fourth)[0]), jsonOf(requestInput(reqs[0])[0]))
 	eq(t, "same rules", requestInstructions(fourth), requestInstructions(reqs[0]))
 	eq(t, "same tools", jsonOf(fourth["tools"]), jsonOf(reqs[0]["tools"]))
-	for i := 0; i < 7; i++ {
+	for i := 0; i < 13; i++ {
 		if cacheKey(reqs[i]) == cacheKey(fourth) {
-			t.Fatalf("review 4 reused the conversation identity of request %d", i)
+			t.Fatalf("review 6 reused the conversation identity of request %d", i)
 		}
 	}
-	lacks(t, "review 4", requestText(fourth), "function_call")
+	lacks(t, "review 6", requestText(fourth), "function_call")
 	var third string
 	for _, run := range e.runIDs() {
 		if run != id && run != second {
@@ -224,7 +229,7 @@ func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	res := e.result(third)
 	eq(t, "outcome", res["outcome"], any("landed"))
 	eq(t, "resumed from", res["resumed_from"], any(second))
-	eq(t, "reviews", res["reviews"], any(float64(4)))
+	eq(t, "reviews", res["reviews"], any(float64(6)))
 	eq(t, "no new pass", res["passes"], any(float64(1)))
 	events := e.events(third)
 	for _, name := range []string{"pass", "command", "command_result", "executor_round"} {
@@ -234,20 +239,20 @@ func TestKReviewRetryReviewOnlyResume(t *testing.T) {
 	eq(t, "retry events", len(retries), 1)
 	eq(t, "retry kind", retries[0]["kind"], any("resume"))
 	eq(t, "retry parent", retries[0]["parent"], any(second))
-	eq(t, "retry from", retries[0]["from_review"], any(float64(3)))
-	eq(t, "retry to", retries[0]["review"], any(float64(4)))
+	eq(t, "retry from", retries[0]["from_review"], any(float64(5)))
+	eq(t, "retry to", retries[0]["review"], any(float64(6)))
 	invalid := retries[0]["invalid_reviews"].([]any)
 	var reasons []any
 	for _, i := range invalid {
 		reasons = append(reasons, i.(map[string]any)["reason"])
 	}
-	eq(t, "lineage reasons", reasons, []any{"no_tool_reminder_exhausted", "rejected_verdict_exhausted", "no_tool_reminder_exhausted"})
+	eq(t, "lineage reasons", reasons, []any{"no_tool_reminder_exhausted", "rejected_verdict_exhausted", "no_tool_reminder_exhausted", "no_tool_reminder_exhausted", "no_tool_reminder_exhausted"})
 	verdicts := eventsNamed(events, "review")
 	eq(t, "verdict events", len(verdicts), 1)
-	eq(t, "approved review", verdicts[0]["review"], any(float64(4)))
+	eq(t, "approved review", verdicts[0]["review"], any(float64(6)))
 	eq(t, "approved", verdicts[0]["verdict"], any("approve"))
-	approved := e.jsonFile(e.runPath(third, "review-4.json"))
-	eq(t, "review-4 tree", approved["tree"], any(e.gitOut("rev-parse", "HEAD^{tree}")))
+	approved := e.jsonFile(e.runPath(third, "review-6.json"))
+	eq(t, "review-6 tree", approved["tree"], any(e.gitOut("rev-parse", "HEAD^{tree}")))
 	// The earlier runs keep their own failed results.
 	eq(t, "first outcome", e.result(id)["outcome"], any("review_invalid"))
 	eq(t, "second outcome", e.result(second)["outcome"], any("review_invalid"))
@@ -273,7 +278,7 @@ func TestKReviewRetryChangedCheckout(t *testing.T) {
 	t.Parallel()
 	bin := buildKogen(t)
 	e := newEnv(t)
-	id := e.stopAfterTwoInvalidReviews(bin)
+	id := e.stopAfterFourInvalidReviews(bin)
 	appPath := filepath.Join(e.root, "app.txt")
 	indexPath := filepath.Join(e.root, ".git", "index")
 	index, err := os.ReadFile(indexPath)
