@@ -39,6 +39,10 @@ func TestParseSetupToken(t *testing.T) {
 		{"trimmed token", "Open the browser.\nYour OAuth token:\n  fake-token_123 \t\n", "fake-token_123"},
 		{"missing marker", "arbitrary-screen-text\n", ""},
 		{"missing token", "Your OAuth token:\n \t\n", ""},
+		{"wrapped token with terminal escapes", "Your OAuth token:\n  fake-\x1b[0m\r\n  token_\x1b[2K\n  123\x1b]0;title\x07\n", "fake-token_123"},
+		{"stops at blank line", "Your OAuth token:\n  fake-token_123\n\nnot-part-of-the-token\n", "fake-token_123"},
+		{"stops at store this token line", "Your OAuth token:\n  fake-token_123\nStore this token securely.\nnot-part-of-the-token\n", "fake-token_123"},
+		{"disallowed character", "Your OAuth token:\n  fake-token_123!\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := parseSetupToken(tc.screen); got != tc.want {
