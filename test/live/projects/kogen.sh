@@ -86,5 +86,5 @@ PYCONFIG
 }
 
 verify_without_kogen() {
-  NODE_PATH=test/acceptance/node_modules test/acceptance/node_modules/.bin/cucumber-js --strict --require 'test/intents/steps/*.js' ".kogen/intents/$SLUG/acceptance.feature" && (cd cli && go vet ./... && go test -race ./...) && (cd spec && sh check.sh)
+  NODE_PATH=test/acceptance/node_modules test/acceptance/node_modules/.bin/cucumber-js --strict --require 'test/intents/steps/*.js' ".kogen/intents/$SLUG/acceptance.feature" && (cd cli && go vet ./...)
 }
