@@ -1355,7 +1355,7 @@ async function dispatch(world, pattern, values, attachment) {
     world.probeDeadlineReceipt = path.join(world.workspace, 'probe-deadline-receipt.json');
     world.requestText = String(attachment ?? '');
     fs.writeFileSync(requestFile, world.requestText);
-    await world.invoke('-test.run=^TestInstalledProbeDeadline$ -test.timeout=60s', {
+    await world.invoke('-test.run=^TestInstalledProbeDeadline$ -test.timeout=300s', {
       executableOverride: driver,
       env: {
         KOGEN_TEST_PROBE_DEADLINE: '1', KOGEN_TEST_ROOT: installRoot, KOGEN_TEST_PROBE_SLUG: args[0],
@@ -2002,6 +2002,9 @@ async function dispatchAssertions(world, label, args, attachment) {
   }
   if (label === 'the deadline driver verified the five-minute policy and real timeout cleanup at 200 milliseconds') {
     assert.ok(world.probeDeadlineReceipt, 'the deadline driver was not run');
+    const driver = actual();
+    assert.ok(fs.existsSync(world.probeDeadlineReceipt),
+      `the deadline driver wrote no receipt (exit ${driver.code}): ${(driver.stdout + driver.stderr).trim().split(/\r?\n/).slice(-12).join(' | ')}`);
     const receipt = JSON.parse(fs.readFileSync(world.probeDeadlineReceipt, 'utf8'));
     assert.equal(receipt.original_timeout_ms, 300000);
     assert.equal(receipt.executed_timeout_ms, 200);

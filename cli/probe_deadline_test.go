@@ -46,8 +46,10 @@ func TestInstalledProbeDeadline(t *testing.T) {
 	var code int
 	select {
 	case code = <-exit:
-	case <-time.After(45 * time.Second):
-		t.Fatal("installed probe deadline driver exceeded 45 seconds")
+	// A hang guard, not the property under test: the full release suite runs this beside
+	// parallel acceptance and race tests, where a 5 s shaping can take several times longer.
+	case <-time.After(240 * time.Second):
+		t.Fatal("installed probe deadline driver exceeded 240 seconds")
 	}
 	if code != 0 || len(probes) != 1 {
 		t.Fatalf("shaping exit %d, observed probes %+v", code, probes)
@@ -60,7 +62,8 @@ func TestInstalledProbeDeadline(t *testing.T) {
 		t.Fatalf("expected genuine timed-out process: group=%d status=%d timed_out=%v", probe.Group, probe.Result.Status, probe.Result.TimedOut)
 	}
 	// Check before any cleanup, so cleanup cannot hide a broken executor.
-	waitForProcessGroupGone(t, probe.Group, 3*time.Second)
+	// The hung probe is sleep 600: a group the executor failed to stop is still alive after 10 s.
+	waitForProcessGroupGone(t, probe.Group, 10*time.Second)
 	if !filepath.IsAbs(probe.Scratch) || !strings.HasPrefix(filepath.Base(probe.Scratch), "kogen-probe-") {
 		t.Fatalf("probe did not use a scratch folder: %q", probe.Scratch)
 	}
