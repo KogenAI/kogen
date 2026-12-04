@@ -17,12 +17,40 @@ import (
 // exists and empty when the file cannot be read or is not a JSON object.
 type credentials map[string]any
 
+// credentialsPath is the provider's credentials file. When the home's file is a symbolic
+// link (lanes link one shared login into several homes), it is the link's final target:
+// reads, the atomic replace and the lock then all act on the shared file, so a rotated
+// refresh token reaches every linked home and the link stays a link.
 func credentialsPath(home string, p Info) string {
-	return filepath.Join(home, ".kogen", "credentials", p.Name+".json")
+	return linkTarget(filepath.Join(home, ".kogen", "credentials", p.Name+".json"))
 }
 
+// lockPath is the lock beside the credentials file (<name>.lock next to <name>.json). For
+// a linked file it sits beside the target, so all homes linked to one file share one lock.
 func lockPath(home string, p Info) string {
-	return filepath.Join(home, ".kogen", "credentials", p.Name+".lock")
+	return strings.TrimSuffix(credentialsPath(home, p), ".json") + ".lock"
+}
+
+// linkTarget follows path while it is a symbolic link and returns the final target, which
+// may not exist yet. Only the links themselves are followed: a path that is not a link is
+// returned unchanged, and so is one whose links do not end.
+func linkTarget(path string) string {
+	cur := path
+	for range 40 {
+		st, err := os.Lstat(cur)
+		if err != nil || st.Mode()&fs.ModeSymlink == 0 {
+			return cur
+		}
+		next, err := os.Readlink(cur)
+		if err != nil {
+			return path
+		}
+		if !filepath.IsAbs(next) {
+			next = filepath.Join(filepath.Dir(cur), next)
+		}
+		cur = filepath.Clean(next)
+	}
+	return path
 }
 
 func hostIDPath(home string) string { return filepath.Join(home, ".kogen", "host-id") }
@@ -238,6 +266,7 @@ func privateDirs(home string) error {
 
 // writeCredentials replaces the provider's credentials file atomically: a private
 // (0600) temporary file in a 0700 directory under a 0700 ~/.kogen, whatever the umask.
+// A linked file is replaced at its target (the temporary file beside it), never the link.
 func writeCredentials(home string, p Info, c credentials) error {
 	return writePrivate(home, p, c, nil)
 }

@@ -2,8 +2,8 @@
   "module": "github.com/KogenAI/kogen-loop",
   "protocol": "kogen-loop/v1",
   "library": "loop/v1",
-  "digest": "997f581911bca1d24552f01e27687c04e5f0e85274b7eed806d897666006113f",
-  "files": 239,
-  "source_head": "98c1639ffaf4da57fffeaafc30e5a0726ed24cbc",
+  "digest": "48ad35a2a894aee7a3b2e5a3004abe41b050ad3f8f1641ce32b872aa922fc78f",
+  "files": 240,
+  "source_head": "abc70fe29dbc5b79af550d6052588ceee0acbc5d",
   "source_state": "clean"
 }
