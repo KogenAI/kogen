@@ -14,15 +14,20 @@ import (
 var forcedRead = map[string]any{"type": "function", "name": "read_file"}
 
 // strandEdits is a reviewer turn that edits the checkout in every way (modification, deletion,
-// addition, mode) before the reviewer goes verdictless.
+// addition, mode) before the reviewer goes verdictless. The modification keeps the builder's
+// large app.txt and appends to it (strandRepaired), so that the retained repair, which later
+// reviews judge, still has a source pinned in many parts.
 func strandEdits(f *fakeProvider) handler {
-	return f.calls("write_file", map[string]any{"path": "app.txt", "content": "reviewer edit\n"},
+	return f.calls("write_file", map[string]any{"path": "app.txt", "content": strandRepaired()},
 		"shell", map[string]any{"command": "rm README.md && printf 'scratch\\n' > notes.txt && chmod +x features/steps/integration_steps.js"})
 }
 
 // strandFile is the strand candidate: twice bigFile(), so that its source, delivered once, still
 // exceeds the reviewer's input window and is pinned in parts.
 func strandFile() string { return strings.Repeat(bigFile(), 2) }
+
+// strandRepaired is app.txt after review 1's retained repair.
+func strandRepaired() string { return strandFile() + "reviewer edit\n" }
 
 // strandBuilder is the builder's one response: a candidate whose pinned source needs many parts.
 func strandBuilder(f *fakeProvider) handler {
@@ -154,13 +159,16 @@ func confirmingReviewer(t *testing.T, f *fakeProvider, partsGlob string) handler
 }
 
 // TestKReviewVerdictStrandPinnedResume: four successive verdictless reviewers of one completed
-// green pass, with pinned source delivered by native prefill around review 2's forced turn,
-// leave an exact-green review-only checkpoint with the automatic retries spent; the real `kogen
-// intent resume` starts one fresh review whose early approval, with pinned parts unread, is refused and
-// names them, and which then obtains a valid verdict and lands only the reviewed green tree, with
-// no builder round and no completed verification rerun. It asserts outcomes (kogen-build's part
-// files, prefill and reset handoff, events, results, Git state), not kogen-review's request
-// layout, request counts or bytes, or its prompt and refusal wording.
+// green pass, the first of which repairs the checkout. The repair is retained (never discarded),
+// verified once by ordinary Verify, and reviews 2-4 judge that verified repaired tree, with pinned
+// source delivered by native prefill around review 2's forced turn. They leave a review-only
+// checkpoint of the green base with the automatic retries spent and the repair in the checkout;
+// the real `kogen intent resume` starts one fresh review of the repaired tree whose early
+// approval, with pinned parts unread, is refused and names them, and which then obtains a valid
+// verdict and lands exactly the reviewed repaired tree, with no builder round and no verification
+// rerun of the already-verified repair. It asserts outcomes (kogen-build's part files, prefill
+// and reset handoff, events, results, Git state), not kogen-review's request layout, request
+// counts or bytes, or its prompt and refusal wording.
 func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	t.Parallel()
 	bin := buildKogen(t)
@@ -170,7 +178,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	f.then(strandBuilder(f))
 	// Review 1: edits, then two prose-only turns (the second answers the forced request).
 	f.then(strandEdits(f), prose("done"), prose("really done"))
-	// Review 2, the automatic retry on the exact green tree and unchanged by its reviewer: tools,
+	// Review 2, the automatic retry on the verified repaired tree and unchanged by its reviewer: tools,
 	// filler that fills the window so that native prefill delivers pinned parts in window after
 	// window, a prose turn and a text-only answer to the forced request after the reset.
 	f.then(f.calls("shell", map[string]any{"command": "git status --short; ls"}),
@@ -186,9 +194,24 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	id := buildIDOf.FindStringSubmatch(out)[1]
 	events := e.events(id)
 	reqs := f.reviewRequests()
-	green := treeOfCandidate(e)
+	// green is the builder's green pass, the base of the review session (review 1 judged it);
+	// repaired is the checkout as review 1 left it, the tree reviews 2-5 judge.
+	_, state := e.checkpoint(id)
+	cont := state["continuation"].(map[string]any)
+	green, _ := cont["pass"].(map[string]any)["tree"].(string)
+	repaired := treeOfCandidate(e)
+	if green == "" || repaired == green {
+		t.Fatalf("green base %q, checkout %q: want review 1's retained repair to differ from the green base", green, repaired)
+	}
+	// reviewedTree is the tree review n judged.
+	reviewedTree := func(n int) string {
+		if n == 1 {
+			return green
+		}
+		return repaired
+	}
 	// The pinned source is the actual generated fixture's: many parts, in kogen-build's part files.
-	parts2 := strandParts(t, filepath.Join(e.runPath(id, "review-source"), "2-"+green), 2)
+	parts2 := strandParts(t, filepath.Join(e.runPath(id, "review-source"), "2-"+repaired), 2)
 	if len(parts2) < 20 {
 		t.Fatalf("only %d pinned parts", len(parts2))
 	}
@@ -232,7 +255,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 		choice := jsonOf(req["tool_choice"])
 		forced := choice == jsonOf(forcedSubmit)
 		if choice == jsonOf(forcedRead) {
-			name := strconv.Itoa(len(keys)) + "-" + green
+			name := strconv.Itoa(len(keys)) + "-" + reviewedTree(len(keys))
 			paths := partPaths(filepath.Join(e.runPath(id, "review-source"), name))
 			forced = len(undeliveredParts(t, req, paths, name)) > 0
 		}
@@ -250,40 +273,57 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 		t.Fatal("review 2's last forced reminder carries no working-window reset")
 	}
 
-	// The stopped result: the first reviewer's edits were discarded (and logged), the second
-	// reviewer's unchanged checkout needed no discard, and the green tree is retained.
-	discarded := eventsNamed(events, "review_edits_discarded")
-	eq(t, "discard events", len(discarded), 1)
-	eq(t, "discarded review", discarded[0]["review"], any(float64(1)))
-	var paths []string
-	for _, p := range discarded[0]["paths"].([]any) {
-		m := p.(map[string]any)
-		paths = append(paths, m["change"].(string)+":"+m["path"].(string))
-	}
-	eq(t, "discarded paths", paths, []string{"deleted:README.md", "modified:app.txt", "modified:features/steps/integration_steps.js", "added:notes.txt"})
+	// The stopped result: nothing was discarded; the first reviewer's repair (all four kinds of
+	// change) is retained in the checkout, verified green once, and is the tree every later
+	// review judged; the review-only checkpoint keeps the green base of the session.
+	eq(t, "discard events", len(eventsNamed(events, "review_edits_discarded")), 0)
 	only := eventsNamed(events, "review_only")
 	eq(t, "review-only events", len(only), 4)
 	eq(t, "first next", only[0]["next"], any("automatic"))
 	eq(t, "second eligible", only[3]["eligible"], any(true))
 	eq(t, "second next", only[3]["next"], any("stop"))
-	eq(t, "no further review started", len(eventsNamed(events, "review_retry")), 3)
-	eq(t, "tree of review 4's stop", only[3]["tree"], any(green))
-	_, state := e.checkpoint(id)
-	cont := state["continuation"].(map[string]any)
+	for i, ev := range only {
+		eq(t, "review-only tree of review "+strconv.Itoa(i+1)+": the green base", ev["tree"], any(green))
+	}
+	retried := eventsNamed(events, "review_retry")
+	eq(t, "no further review started", len(retried), 3)
+	for i, ev := range retried {
+		eq(t, "automatic retry "+strconv.Itoa(i+1)+" reviews the repaired tree", ev["tree"], any(repaired))
+	}
+	// Exactly one new pass: ordinary Verify of the repaired tree after review 1, reused by the
+	// later retries (no rerun for the unchanged repair).
+	passEvents := eventsNamed(events, "pass")
+	eq(t, "pass events: the builder's and the repair's verification", len(passEvents), 2)
+	eq(t, "repair verification", passEvents[1]["pass"], any(float64(2)))
+	eq(t, "verified repair green", passEvents[1]["green"], any(true))
 	eq(t, "stage", cont["stage"], any("review_only"))
-	eq(t, "preserved green tree", cont["pass"].(map[string]any)["tree"], any(green))
 	eq(t, "preserved green pass", cont["pass"].(map[string]any)["green"], any(true))
+	eq(t, "session base", cont["base"].(map[string]any)["tree"], any(green))
+	// The checkpoint's last pass is that verification (pass 2) of exactly the repaired tree.
+	lastPass := state["last_pass"].(map[string]any)
+	eq(t, "reusable repair evidence", lastPass["tree"], any(repaired))
+	eq(t, "reusable repair evidence pass", lastPass["n"], any(float64(2)))
+	eq(t, "reusable repair evidence green", lastPass["green"], any(true))
 	rr := state["review_retry"].(map[string]any)
+	eq(t, "retry record concerns the green base", rr["tree"], any(green))
 	eq(t, "automatic spent", rr["automatic"], any(true))
 	eq(t, "invalid reviews", len(rr["invalid"].([]any)), 4)
 	res := e.result(id)
 	eq(t, "outcome", res["outcome"], any("review_invalid"))
 	eq(t, "reviews", res["reviews"], any(float64(4)))
-	eq(t, "passes", res["passes"], any(float64(1)))
-	eq(t, "candidate preserved", e.read("app.txt"), strandFile())
-	eq(t, "README preserved", e.read("README.md"), "# Fixture project\n")
-	eq(t, "modified files", e.gitOut("diff", "--name-only"), "app.txt")
-	eq(t, "no reviewer addition", e.gitOut("ls-files", "--others", "--exclude-standard", "--", "notes.txt"), "")
+	eq(t, "passes: the builder's and the repair's", res["passes"], any(float64(2)))
+	eq(t, "repaired candidate retained", e.read("app.txt"), strandRepaired())
+	if _, err := os.Stat(filepath.Join(e.root, "README.md")); !os.IsNotExist(err) {
+		t.Fatalf("the reviewer's deletion of README.md was not retained: %v", err)
+	}
+	eq(t, "reviewer addition retained", e.read("notes.txt"), "scratch\n")
+	if fi, err := os.Stat(filepath.Join(e.root, "features/steps/integration_steps.js")); err != nil || fi.Mode()&0o111 == 0 {
+		t.Fatalf("the reviewer's mode change was not retained: %v %v", fi, err)
+	}
+	// Tracked changes against HEAD (features/ is the candidate's own untracked addition, so its
+	// mode change is checked on disk above and in the landed tree below).
+	eq(t, "modified files", e.gitOut("diff", "--name-only"), "README.md\napp.txt")
+	eq(t, "untracked reviewer addition", e.gitOut("ls-files", "--others", "--exclude-standard", "--", "notes.txt"), "notes.txt")
 	eq(t, "head", e.head(), start)
 	buildRequests := f.count() - len(reqs)
 	eq(t, "builder requests", buildRequests, 1)
@@ -292,7 +332,7 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	// refused; it then reads every part it cannot confirm was delivered and approves.
 	before, reviewBefore := f.count(), len(reqs)
 	early := f.call("submit_review", map[string]any{"verdict": "approve", "findings": []any{}})
-	partsGlob := filepath.Join(e.root, ".kogen/local/runs/*/review-source/5-"+green)
+	partsGlob := filepath.Join(e.root, ".kogen/local/runs/*/review-source/5-"+repaired)
 	f.then(sse(early))
 	f.then(repeatHandler(confirmingReviewer(t, f, partsGlob), 80)...)
 	code, out = e.cli(bin, "intent", "resume", id)
@@ -303,8 +343,11 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	eq(t, "every new request is the fresh review's", f.count()-before, len(f.reviewRequests())-reviewBefore)
 	reqs = f.reviewRequests()
 	third := reqs[reviewBefore]
-	parts3 := strandParts(t, filepath.Join(e.runPath(resumed, "review-source"), "5-"+green), 5)
-	dirName := "5-" + green
+	parts3 := strandParts(t, filepath.Join(e.runPath(resumed, "review-source"), "5-"+repaired), 5)
+	if len(parts3) < 20 {
+		t.Fatalf("only %d pinned parts in review 5", len(parts3))
+	}
+	dirName := "5-" + repaired
 	// The early approval is refused, naming at least one part that the first request's prefill
 	// did not carry.
 	var refusal string
@@ -356,22 +399,28 @@ func TestKReviewVerdictStrandPinnedResume(t *testing.T) {
 	eq(t, "outcome", rres["outcome"], any("landed"))
 	eq(t, "resumed from", rres["resumed_from"], any(id))
 	eq(t, "reviews", rres["reviews"], any(float64(5)))
-	eq(t, "no new pass", rres["passes"], any(float64(1)))
+	eq(t, "no new pass: the verified repair is reused", rres["passes"], any(float64(2)))
+	eq(t, "discard events in the resumed run", len(eventsNamed(revents, "review_edits_discarded")), 0)
+	lacks(t, "resume output", out, "discarded review")
 	retries := eventsNamed(revents, "review_retry")
 	eq(t, "retry events", len(retries), 1)
 	eq(t, "retry kind", retries[0]["kind"], any("resume"))
+	eq(t, "resume retry tree", retries[0]["tree"], any(repaired))
 	verdicts := eventsNamed(revents, "review")
 	eq(t, "verdict events", len(verdicts), 1)
 	eq(t, "approved review", verdicts[0]["review"], any(float64(5)))
-	eq(t, "approved tree", verdicts[0]["tree"], any(green))
+	eq(t, "approved tree", verdicts[0]["tree"], any(repaired))
 	var material map[string]any
 	for _, ev := range eventsNamed(revents, "review_material") {
 		material = ev
 	}
 	eq(t, "every part read before approval", material["parts_read"], any(float64(len(parts3))))
 	eq(t, "commits", e.commitsSince(start), "1")
-	eq(t, "committed tree", e.gitOut("rev-parse", "HEAD^{tree}"), green)
-	eq(t, "committed", e.gitOut("show", "HEAD:app.txt")+"\n", strandFile())
+	eq(t, "committed tree: the reviewed repaired tree", e.gitOut("rev-parse", "HEAD^{tree}"), repaired)
+	eq(t, "committed", e.gitOut("show", "HEAD:app.txt")+"\n", strandRepaired())
+	lacks(t, "the reviewer's deletion landed", e.gitOut("ls-tree", "--name-only", "HEAD"), "README.md")
+	eq(t, "the reviewer's addition landed", e.gitOut("show", "HEAD:notes.txt"), "scratch")
+	eq(t, "the reviewer's mode change landed", strings.Fields(e.gitOut("ls-tree", "HEAD", "features/steps/integration_steps.js"))[0], "100755")
 	eq(t, "status", e.gitOut("status", "--porcelain"), "")
 	eq(t, "the first run keeps its own failed result", e.result(id)["outcome"], any("review_invalid"))
 }
