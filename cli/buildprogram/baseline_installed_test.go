@@ -89,14 +89,14 @@ func baselineInstalledFrom(t *testing.T, archive string) {
 		}
 		return n
 	}
-	if baselineCommands(first) != 1 || len(eventsNamed(first, "baseline_reuse")) != 0 {
+	if baselineCommands(first) != 1 || len(eventsNamed(first, "baseline_reuse_receipt")) != 0 {
 		t.Fatalf("first events: %v", first)
 	}
-	hits := eventsNamed(second, "baseline_reuse")
-	if baselineCommands(second) != 0 || len(hits) != 1 || hits[0]["name"] != "closed" || hits[0]["evidence"] != firstLog || hits[0]["identity"] == "" {
+	hits := eventsNamed(second, "baseline_reuse_receipt")
+	if baselineCommands(second) != 0 || len(hits) != 1 || hits[0]["name"] != "closed" || hits[0]["receipt"] != firstLog || hits[0]["reuse_sha256"] == nil || hits[0]["reuse_sha256"] == "" {
 		t.Fatalf("second events: %v", second)
 	}
-	if baselineCommands(third) != 1 || len(eventsNamed(third, "baseline_reuse")) != 0 {
+	if baselineCommands(third) != 1 || len(eventsNamed(third, "baseline_reuse_receipt")) != 0 {
 		t.Fatalf("third events: %v", third)
 	}
 }
