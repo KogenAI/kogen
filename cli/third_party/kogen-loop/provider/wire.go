@@ -8,6 +8,9 @@ type rendered struct {
 	// mode and boundaries describe the cache controls the request carries.
 	mode       any
 	boundaries []any
+	// strictUnavailable marks a sent request whose opted-in strict definitions were
+	// downgraded to strict false because the route's profile marks them unsupported.
+	strictUnavailable bool
 }
 
 // render writes the request for the provider's wire: the frozen front (instructions, tools
@@ -23,6 +26,14 @@ func render(info Info, req Request, id string, unsupported bool) (rendered, erro
 		return rendered{}, imageRefusal(info)
 	}
 	info.wire = effectiveWire(info, req.Role)
+	strictUnavailable := false
+	if info.wire != wireMessages && len(req.Tools) > 0 {
+		tools, downgraded, err := strictWireTools(req.Tools, req.Role)
+		if err != nil {
+			return rendered{}, err
+		}
+		req.Tools, strictUnavailable = tools, downgraded
+	}
 	if (req.ToolChoice != "" || req.RequireTool) && !toolChoiceSupported(info, req.Role) {
 		return rendered{}, providerFail("unsupported_capability", "ToolChoice/RequireTool cannot force a tool on "+info.Label+" ("+wireLabel(info.wire)+" route "+info.Name+"): its thinking mode refuses a forced tool; leave ToolChoice empty and RequireTool false")
 	}
@@ -31,7 +42,9 @@ func render(info Info, req Request, id string, unsupported bool) (rendered, erro
 	}
 	switch info.wire {
 	case wireChat:
-		return renderChat(info, req, id, input)
+		r, err := renderChat(info, req, id, input)
+		r.strictUnavailable = strictUnavailable
+		return r, err
 	case wireMessages:
 		return renderMessages(info, req, id, input)
 	}
@@ -63,7 +76,7 @@ func render(info Info, req Request, id string, unsupported bool) (rendered, erro
 			body["tool_choice"] = map[string]any{"type": "function", "name": req.ToolChoice}
 		}
 	}
-	r := rendered{body: body, mode: "implicit"}
+	r := rendered{body: body, mode: "implicit", strictUnavailable: strictUnavailable}
 	switch {
 	case info.chatgpt():
 		r.headers = map[string]string{"session_id": id, "conversation_id": id}

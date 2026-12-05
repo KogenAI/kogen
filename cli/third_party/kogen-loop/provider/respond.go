@@ -112,18 +112,19 @@ const OutputReserveTokens = 131072
 
 // run is the state of one logical Respond.
 type run struct {
-	k       *call
-	req     Request
-	obs     Observer
-	cache   *Cache
-	key     string // the conversation's key in cache
-	state   CacheState
-	rend    rendered
-	encoded []byte
-	hasKey  bool // the body carries SuperGrok's prompt_cache_key
-	ev      evidence
-	op      operation
-	model   string
+	k                 *call
+	req               Request
+	obs               Observer
+	cache             *Cache
+	key               string // the conversation's key in cache
+	state             CacheState
+	rend              rendered
+	encoded           []byte
+	hasKey            bool // the body carries SuperGrok's prompt_cache_key
+	strictUnavailable bool // the sent strict definitions were downgraded by the route's profile
+	ev                evidence
+	op                operation
+	model             string
 
 	requestID   string
 	cacheStatus string
@@ -257,7 +258,8 @@ func (c *Client) Respond(ctx context.Context, s *sys.Session, req Request, obs O
 	ev := newEvidence(id, rend.mode, rend.boundaries, unsupported, req.Instructions, req.Input, req.Tools)
 	r := &run{k: k, req: req, obs: obs, cache: cache, key: key, state: st, rend: rend, encoded: encoded,
 		hasKey: hasKey && (info.supergrok() || info.chatgpt()), model: req.Role.Model,
-		ev: ev, sink: delivery.From(ctx),
+		strictUnavailable: rend.strictUnavailable,
+		ev:                ev, sink: delivery.From(ctx),
 		op: operation{id: newID("operation"), timestamp: timestamp(c.now()), model: req.Role.Model, effort: req.Role.Effort}}
 	var resp *Response
 	if req.Single && info.chatgpt() {
@@ -1228,6 +1230,9 @@ func (r *run) record(res result, err error, start, end time.Time, ts string, loa
 	}
 	if a := r.k.authentication(); a != nil {
 		rec["authentication"] = a
+	}
+	if r.strictUnavailable {
+		rec["strict_unavailable"] = true
 	}
 	if r.k.info.wire == wireMessages {
 		rec["anthropic_stop_reason"] = meta["anthropic_stop_reason"]

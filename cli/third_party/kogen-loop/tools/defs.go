@@ -124,6 +124,19 @@ func (t *Tools) Definition(name string) (map[string]any, bool) {
 	return Definition(name)
 }
 
+// FunctionDefinition returns the model-facing definition of a caller-owned tool: the full
+// parameters schema as given and the chosen Boolean strict option. The generic Definition
+// and Defs keep their strict:false defaults.
+func (t *Tools) FunctionDefinition(name, description string, parameters map[string]any, strict bool) map[string]any {
+	return map[string]any{
+		"type":        "function",
+		"name":        name,
+		"description": description,
+		"parameters":  parameters,
+		"strict":      strict,
+	}
+}
+
 // Defs returns the definition of each named generic tool, in order. A name that is not a
 // generic tool panics: the names are fixed by the program. Kogen's own definitions are not
 // available here; a caller that mixes them builds its list from Definition and its own.

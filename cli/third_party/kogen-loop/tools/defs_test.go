@@ -131,3 +131,44 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// TestFunctionDefinitionCarriesTheWholeSchemaAndTheStrictOption: the additive per-function
+// builder keeps the caller's full parameters schema and sets Boolean strict to the chosen
+// option, for a workflow tool Definition does not own.
+func TestFunctionDefinitionCarriesTheWholeSchemaAndTheStrictOption(t *testing.T) {
+	t.Parallel()
+	params := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"verdict": map[string]any{"type": "string", "enum": []any{"approve", "changes"}},
+			"findings": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type":                 "object",
+					"properties":           map[string]any{"path": str(), "line": integer()},
+					"required":             []any{"path", "line"},
+					"additionalProperties": false,
+				},
+			},
+		},
+		"required":             []any{"verdict", "findings"},
+		"additionalProperties": false,
+	}
+	before := mustJSON(t, params)
+	for _, strict := range []bool{true, false} {
+		def := (&Tools{}).FunctionDefinition("submit_review", "Submit the review.", params, strict)
+		want := map[string]any{
+			"type": "function", "name": "submit_review", "description": "Submit the review.",
+			"parameters": params, "strict": strict,
+		}
+		if !reflect.DeepEqual(def, want) {
+			t.Errorf("strict %v: definition %s", strict, mustJSON(t, def))
+		}
+		if def["strict"] != strict {
+			t.Errorf("strict %v: flag %#v", strict, def["strict"])
+		}
+	}
+	if !bytes.Equal(before, mustJSON(t, params)) {
+		t.Error("the builder changed the caller's parameters schema")
+	}
+}

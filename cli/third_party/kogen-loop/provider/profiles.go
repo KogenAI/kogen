@@ -32,6 +32,10 @@ type Settings struct {
 	Replay    string `json:"replay"`
 	Cache     string `json:"cache"`
 	Images    string `json:"images"`
+	// StrictTools is "unsupported" when the route cannot honor strict tool schemas;
+	// an opted-in definition is then sent with strict false and the attempt records
+	// strict_unavailable. Empty leaves strict definitions as the caller built them.
+	StrictTools string `json:"strict_tools"`
 }
 
 type Qualification struct {

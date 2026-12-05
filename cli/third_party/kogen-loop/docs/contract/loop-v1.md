@@ -180,6 +180,33 @@ No request option controls parallel tool calls: the provider's own parallel-call
 - Support follows the effective wire and profile settings after profile resolution, exactly as rendering does. Current Anthropic Messages profiles use adaptive thinking, which does not permit a forced tool: `SupportsToolChoice` reports false. Unknown providers report false. A Messages profile with thinking disabled would encode `{"type":"tool","name":"submit"}`; none exists today.
 - An unsupported route refuses a nonempty `ToolChoice` in `Render` and `Respond` with `provider/unsupported_capability`, exit 4, a detail naming `ToolChoice` and the route (for example `Messages route anthropic`), before any credential lookup, network call or attempt record. It is never silently ignored or weakened.
 
+### Strict tool schemas (Go library)
+
+An opted-in tool definition carries Boolean `"strict": true` beside its full parameters
+schema; `(*tools.Tools).FunctionDefinition` builds one for a caller-owned tool such as Kogen's
+`submit_review`. No task JSON field, CLI flag or loop option exists, and definitions
+without the marker keep today's exact request bytes.
+
+- On the Responses and Chat Completions wires a valid opted-in definition is sent with its
+  complete schema and `strict: true` — on the tool for Responses, inside the `function`
+  wrapper for Chat Completions. Caller definitions are never modified. Neither the marker
+  nor sending `strict: true` proves live enforcement.
+- A strict definition whose parameters break strict mode — a declared property missing
+  from `required`, or any object schema (nested ones included) without Boolean
+  `additionalProperties: false` — is refused by `Render` and `Respond` with
+  `provider/unsupported_capability`, exit 4, a detail naming the tool and the property,
+  before any credential lookup, network call or attempt record, even on a marked route.
+  It is never rewritten for compatibility. This is the strict-mode shape check only, not
+  general JSON Schema validation or received-argument validation.
+- A profile whose `settings.strict_tools` is `"unsupported"` (exact provider and
+  configured-model match) sends a valid opted-in definition with `strict: false` and no
+  other schema change on both wires; each affected sent attempt records Boolean
+  `strict_unavailable: true` alongside `provider` and `configured_model`. The signal is
+  omitted otherwise and is never inferred from an HTTP error. No live catalog row carries
+  the mark.
+- The Claude Messages wire is unchanged: no strict validation, no fallback and no `strict`
+  key in its tools, even for an opted-in definition.
+
 ### Explicit experimental Messages route (`messages-compatible`)
 
 `messages-compatible` (label `Messages-compatible (experimental)`) is an explicit, experimental provider listed in `provider.Catalog()` and in `capabilities --json` providers. It is research plumbing: it adds no model, no default lineup change and no `kogen-loop run` task field or default; the stage `RequestBudget` stays library-only. The native `anthropic` provider (fixed destination, its own credential) and the generic `openai-compatible` Chat route keep their contracts, and the Chat route carries `MaxOutputTokens` as `max_tokens`.
@@ -264,7 +291,10 @@ The same `tool.result` event carries `exit_status` only when the call returns a 
 definition as the package function `tools.Definition`, so callers may build
 definitions from the instance they pass to the round; the engine still sends
 supplied definitions verbatim. `tools.Definition` and `tools.Defs` are byte-identical
-to their goldens.
+to their goldens. `func (t *Tools) FunctionDefinition(name, description string, parameters map[string]any, strict bool) map[string]any`
+builds a caller-owned tool's definition with the full parameters schema as given and the
+chosen Boolean `strict` option (see "Strict tool schemas" above); the generic definitions
+keep `strict: false`.
 
 `Tools.RunContext` and `CallContext` forward their context to shell commands
 during each wait: a done context starts no shell, and a shell that is
