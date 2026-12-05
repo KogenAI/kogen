@@ -15,14 +15,10 @@ commands:
       run: 'set -e; if test -f mix.exs; then mix compile --warnings-as-errors; fi; (cd cli && go build ./...)'
     - name: test
       run: 'if test -f mix.exs; then mix test; fi'
-    - name: go-test
-      run: '(cd cli && GOFLAGS=-trimpath go test ./...)'
     - name: no-home-paths
       run: 'test -z "$(grep -rIlE ''/Users/[^/<]+/|/home/[^/<]+/|/var/folders/'' docs)"'
-    - name: spec
-      run: '(cd spec && sh check.sh)'
-    - name: cucumber
-      run: '(cd test/acceptance && npx cucumber-js --parallel 4 --strict --tags "not @live" --require "steps/*.js" --require "support/*.js" ../../spec/features/04-building.feature)'
+    - name: suite
+      run: 'sh test/suite.sh'
   acceptance:
     run: 'NODE_PATH="$KOGEN_CUCUMBER" "$KOGEN_NODE" "$KOGEN_CUCUMBER/@cucumber/cucumber/bin/cucumber.js" --strict --require ''features/steps/*.js'' --format "message:$KOGEN_ACCEPTANCE_REPORT" "$KOGEN_ACCEPTANCE_FEATURES"'
     steps_dir: 'features/steps'
