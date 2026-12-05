@@ -32,6 +32,8 @@ github.com/KogenAI/kogen-shaping v0.0.0-20261204230003-986ccb4972e6 h1:c8n9woC/b
 github.com/KogenAI/kogen-shaping v0.0.0-20261204230003-986ccb4972e6/go.mod h1:n0mUaXSxYWxqLBDrUEFdv37/6SLh+N7d5oPXPgvYkFM=
 github.com/KogenAI/kogen-shaping v0.0.0-20261205010721-e6c5190b5f2a h1:LwOnMqP9p3vHOpUQ6h5ttV0Ahej8PpkRZvLVs2BMdMw=
 github.com/KogenAI/kogen-shaping v0.0.0-20261205010721-e6c5190b5f2a/go.mod h1:n0mUaXSxYWxqLBDrUEFdv37/6SLh+N7d5oPXPgvYkFM=
+github.com/KogenAI/kogen-shaping v0.0.0-20261205012523-92d8306bc8ee h1:7vJQWgftayJLfCZdorEcB/zhp5WeJmwiGklNVEcHRGI=
+github.com/KogenAI/kogen-shaping v0.0.0-20261205012523-92d8306bc8ee/go.mod h1:n0mUaXSxYWxqLBDrUEFdv37/6SLh+N7d5oPXPgvYkFM=
 github.com/KogenAI/kogen-verification v0.0.0-20261202125752-50672a702b0b h1:+DzxF18sD5g30COYA3BRQ6KaP0IrYqGIuO9opbCI+N8=
 github.com/KogenAI/kogen-verification v0.0.0-20261202125752-50672a702b0b/go.mod h1:b3TIpodtSQnpvmfgd8lXd5PtiNNn4Y/fQM+IsTj8tQA=
 github.com/KogenAI/kogen-verification v0.0.0-20261204170143-ea1210fb9f79 h1:Pxt2n0SmXLe1oV+0uaEPRsWPEnLjwcJowMrS2OckprM=
