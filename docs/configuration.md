@@ -78,11 +78,20 @@ models:
 - `shape`: the role for Shape and Refine.
 - `build`: the role that implements the Intent.
 - `review`: the independent reviewer; it starts its own conversation.
-- `provider`: `chatgpt`, `supergrok`, `opencode-go`, `anthropic` or `openai-compatible`; omitted means `chatgpt`. `claude-code` is an `executor`, not a `provider`, and QwenCloud is an `openai-compatible` host; [providers.md](providers.md) compares them all.
+- `provider`: `chatgpt`, `supergrok`, `opencode-go`, `anthropic`, `openai-compatible` or `messages-compatible` (experimental); omitted means `chatgpt`. `claude-code` is an `executor`, not a `provider`, and QwenCloud is an `openai-compatible` host; [providers.md](providers.md) compares them all.
 - `executor`: `native` (the default) or `claude-code`, which runs Kogen's pinned Claude Code; it takes no `provider`.
 - `model`: any nonempty name; Kogen sends it unchanged.
 - `effort`: any nonempty value; for `anthropic` and `claude-code` it is `low`, `medium`, `high`, `xhigh` or `max`.
-- `base_url`: the host of an `openai-compatible` role.
+- `base_url`: the host of an `openai-compatible` or `messages-compatible` role.
+
+`messages-compatible` is the experimental streamed Messages route: opt-in through `kogen provider login messages-compatible`, never a default lineup or a `kogen init` choice, and no role on it is qualified.
+Its login is a credential of its own, separate from `openai-compatible` and `anthropic`; a role without a saved login fails naming `kogen provider login messages-compatible`.
+The host in this example is a configurable placeholder, not a verified endpoint:
+
+```yaml
+models:
+  build: {provider: messages-compatible, base_url: https://messages.example.com, model: your-model, effort: high}
+```
 
 Defaults are `gpt-6.1-sol` at `high` for shape, `gpt-6.1-sol` at `medium` for build and `gpt-6.1-terra` at `medium` for review.
 When Claude Code is your only login, init writes the `claude-code` executor for all three roles.

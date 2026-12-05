@@ -12,6 +12,7 @@ A qualification record is not a promise of access or availability; it names the 
 | `anthropic` | Anthropic API key on stdin | Shape: not qualified; Build: not qualified; Review: verified (`spec/reference/model-family-qualification.md`) | Built in | [Sign in](getting-started.md#2-sign-in) |
 | `claude-code` | Claude subscription, signed in through Kogen's pinned Claude Code | Shape: not qualified; Build: not qualified; Review: not qualified | Built in | [Sign in](getting-started.md#2-sign-in) |
 | `openai-compatible` | Base URL and key of the host | Shape: not qualified; Build: not qualified; Review: not qualified | Custom endpoint | [openai-compatible](#openai-compatible) |
+| `messages-compatible` | Base URL and key of the host | Shape: not qualified; Build: not qualified; Review: not qualified | Custom endpoint | [messages-compatible](#messages-compatible) |
 
 ## Credential states
 
@@ -56,3 +57,21 @@ The guided flow makes no network call, except that after saving it asks `Run a c
 
 Honesty note: Token Plan terms restrict automation and non-interactive batch use, so read them before you choose between a Token Plan and pay-as-you-go.
 The Chat Completions route streams its reply, and a first byte that arrives 60 seconds late is still waited for.
+
+## messages-compatible
+
+experimental: an explicit streamed Messages wire sent only to the role's `base_url`; no profile qualifies it, so every role of this provider is not qualified.
+
+`messages-compatible` is the opt-in login for the experimental streamed Messages adapter. It stays out of every default lineup and out of the `kogen init` choices, and the guided Advanced setup does not offer it.
+Run `kogen provider login messages-compatible`, enter the base URL on line 1 and the key on line 2, the way `openai-compatible` does.
+The login saves a credential of its own, bound to the HTTPS origin of that base URL, outside the repository under `~/.kogen/credentials`; it never reuses or overwrites the `openai-compatible` or `anthropic` credential, and the key is never printed.
+`kogen provider list` shows the `messages-compatible` line with its own login state and the label `(experimental)` once a login is saved; with no login the line is absent.
+A role with `provider: messages-compatible` and no saved login fails before any request, naming `kogen provider login messages-compatible`; there is no fallback to another provider.
+
+Set the role in `.kogen/models.yaml` with `provider: messages-compatible`, a `base_url`, a `model` and an `effort`.
+The host below is a configurable placeholder example, not a verified endpoint; no QwenCloud endpoint is documented for this route because none is verified for an intended account and region.
+See [configuration.md](configuration.md) for the lineup file.
+
+```yaml
+build: {provider: messages-compatible, base_url: https://messages.example.com, model: your-model, effort: high}
+```

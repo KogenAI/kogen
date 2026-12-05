@@ -47,14 +47,10 @@ var qwenPlans = []struct{ label, baseURL string }{
 
 const chatCompletions = "Chat Completions (openai-compatible)"
 
-// endpointChoices are the custom endpoint kinds Advanced setup offers: Messages is offered only
-// once `kogen provider login messages-compatible` exists.
+// endpointChoices are the custom endpoint kinds Advanced setup offers: Chat Completions only.
+// The experimental messages-compatible login is opt-in by its own command, not a guided choice.
 func endpointChoices() []string {
-	choices := []string{chatCompletions}
-	if contains(loginProviders, "messages-compatible") {
-		choices = append(choices, "Messages (messages-compatible)")
-	}
-	return choices
+	return []string{chatCompletions}
 }
 
 // loginGuided asks the account question and runs the chosen login. in is the terminal input.
@@ -107,7 +103,7 @@ func loginAdvanced(s *sys.Session, client *provider.Client, in provider.Input, l
 		return err
 	}
 	client.Input = &in
-	return loginCompatible(s, client)
+	return loginCompatible(s, client, "openai-compatible")
 }
 
 // loginQwenCloud asks for the plan and the key, shows the lineup it would write and saves the

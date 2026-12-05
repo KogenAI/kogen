@@ -107,6 +107,7 @@ func TestParseCommandTreeCLI1(t *testing.T) {
 		{name: "provider login", args: []string{"provider", "login", "chatgpt"}, want: invocation{command: "login", provider: "chatgpt"}},
 		{name: "provider login without a provider is the guided form", args: []string{"provider", "login"}, want: invocation{command: "login"}},
 		{name: "supergrok login", args: []string{"provider", "login", "supergrok"}, want: invocation{command: "login", provider: "supergrok"}},
+		{name: "messages-compatible login", args: []string{"provider", "login", "messages-compatible"}, want: invocation{command: "login", provider: "messages-compatible"}},
 		{name: "provider list JSON", args: []string{"provider", "list", "--json"}, want: invocation{command: "list", json: true}},
 		{name: "provider list", args: []string{"provider", "list"}, want: invocation{command: "list"}},
 		{name: "provider test openai-compatible", args: []string{"provider", "test", "openai-compatible"}, want: invocation{command: "test", provider: "openai-compatible"}},

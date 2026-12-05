@@ -42,6 +42,9 @@ func runNative(inv *invocation, root string) (code int, ok bool) {
 		home, _ := os.UserHomeDir()
 		status := provider.Status(home)
 		for _, line := range status {
+			if strings.HasPrefix(line, "messages-compatible: ") {
+				line += " (experimental)"
+			}
 			fmt.Println(line)
 		}
 		if _, saved := provider.ClaudeCodeToken(home); !saved {
@@ -113,9 +116,10 @@ func updateClaudeCode() error {
 	return nil
 }
 
-// login signs in to one provider. Only openai-compatible differs: it reads the base URL the
-// key is for, then the key, and the loop binds the key to that URL's origin (K-CRED-ORIGIN).
-// Every other provider goes through Client.Login unchanged.
+// login signs in to one provider. Only openai-compatible and messages-compatible differ: they
+// read the base URL the key is for, then the key, and the loop binds the key to that URL's
+// origin under the provider's own name (K-CRED-ORIGIN). Every other provider goes through
+// Client.Login unchanged.
 func login(s *sys.Session, client *provider.Client, name string) error {
 	if name == "" {
 		return loginGuided(s, client, provider.StdinInput())
@@ -123,10 +127,10 @@ func login(s *sys.Session, client *provider.Client, name string) error {
 	if name == provider.ClaudeCodeName && interactiveLogin() {
 		return loginClaudeCode(s, client)
 	}
-	if name != "openai-compatible" {
-		return client.Login(s.Context(), s, name, browserRedirect(s))
+	if name == "openai-compatible" || name == "messages-compatible" {
+		return loginCompatible(s, client, name)
 	}
-	return loginCompatible(s, client)
+	return client.Login(s.Context(), s, name, browserRedirect(s))
 }
 
 // setupToken and interactiveLogin are the seams of the Claude Code sign-in: the real sign-in needs
@@ -157,10 +161,11 @@ func loginClaudeCode(s *sys.Session, client *provider.Client) error {
 }
 
 // loginCompatible prompts `Base URL:` and reads a line, then prompts `API key:` and leaves the
-// key to the loop's private key input. Both come from one buffered reader over the same input
-// source, so a key line already buffered with the URL line is not lost. The URL is the user's
-// own: it is never taken from the repository.
-func loginCompatible(s *sys.Session, client *provider.Client) error {
+// key to the loop's private key input, for openai-compatible and messages-compatible alike. Both
+// come from one buffered reader over the same input source, so a key line already buffered with
+// the URL line is not lost. The URL is the user's own: it is never taken from the repository.
+// The loop saves the credential under the provider's own name, bound to the URL's origin.
+func loginCompatible(s *sys.Session, client *provider.Client, name string) error {
 	in := provider.StdinInput()
 	if client.Input != nil {
 		in = *client.Input
@@ -169,20 +174,20 @@ func loginCompatible(s *sys.Session, client *provider.Client) error {
 	in.Reader = lines
 	client.Input = &in
 	s.Puts("Base URL:")
-	baseURL, err := readInputLine(s, lines)
+	what := "OpenAI-compatible base URL input"
+	if name == "messages-compatible" {
+		what = "Messages-compatible base URL input"
+	}
+	baseURL, err := readLine(s, lines, what)
 	if err != nil {
 		return err
 	}
 	s.Puts("API key:")
-	return client.LoginWithBaseURL(s.Context(), s, "openai-compatible", baseURL, nil)
+	return client.LoginWithBaseURL(s.Context(), s, name, baseURL, nil)
 }
 
-// readInputLine reads one line without its line ending, giving up when the caller interrupts.
-func readInputLine(s *sys.Session, r *bufio.Reader) (string, error) {
-	return readLine(s, r, "OpenAI-compatible base URL input")
-}
-
-// readLine is readInputLine for any prompt; what names the input in the interrupted refusal.
+// readLine reads one line without its line ending, giving up when the caller interrupts;
+// what names the input in the interrupted refusal.
 func readLine(s *sys.Session, r *bufio.Reader, what string) (string, error) {
 	type read struct {
 		line string

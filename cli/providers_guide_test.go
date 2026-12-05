@@ -156,9 +156,47 @@ func TestProvidersGuideKeepsTheQwenCloudFacts(t *testing.T) {
 			t.Errorf("docs/providers.md still contains the obsolete wording: %s", obsolete)
 		}
 	}
-	if strings.Contains(strings.ToLower(page), "messages-compatible") {
-		t.Error("docs/providers.md mentions messages-compatible")
+	if problem := messagesCompatibleProblem(page); problem != "" {
+		t.Error(problem)
 	}
+}
+
+// messagesCompatibleProblem reports the first missing fact of the experimental
+// messages-compatible documentation, or "" when the page documents it honestly.
+func messagesCompatibleProblem(page string) string {
+	row, ok := providerRows(page)["messages-compatible"]
+	if !ok {
+		return "the comparison table has no row for provider messages-compatible"
+	}
+	if len(row) != 5 {
+		return "the row of messages-compatible does not have five columns"
+	}
+	if row[2] != "Shape: not qualified; Build: not qualified; Review: not qualified" {
+		return "messages-compatible claims a qualified role: " + row[2]
+	}
+	start := strings.Index(page, "\n## messages-compatible\n")
+	if start < 0 {
+		return "docs/providers.md has no messages-compatible section"
+	}
+	section := page[start:]
+	if end := strings.Index(section[1:], "\n## "); end >= 0 {
+		section = section[:end+1]
+	}
+	for _, want := range []string{
+		"experimental",
+		"kogen provider login messages-compatible",
+		"https://messages.example.com",
+		"placeholder",
+		"base_url",
+	} {
+		if !strings.Contains(section, want) {
+			return "the messages-compatible section does not contain: " + want
+		}
+	}
+	if strings.Contains(section, "qwencloudapi.com") {
+		return "the messages-compatible section documents a QwenCloud endpoint, which is not verified for this route"
+	}
+	return ""
 }
 
 func TestProvidersGuideSaysTheQwenCloudBuildEvidenceCameViaTheFleetProxy(t *testing.T) {

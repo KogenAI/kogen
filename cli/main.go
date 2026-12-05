@@ -116,7 +116,7 @@ var leaves = map[string]spec{
 }
 
 // loginProviders are the names `kogen provider login <provider>` accepts.
-var loginProviders = []string{"chatgpt", "supergrok", "opencode-go", "anthropic", "claude-code", "openai-compatible"}
+var loginProviders = []string{"chatgpt", "supergrok", "opencode-go", "anthropic", "claude-code", "openai-compatible", "messages-compatible"}
 
 var hashRe = regexp.MustCompile(`^[0-9a-f]{6,64}$`)
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
