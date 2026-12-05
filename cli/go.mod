@@ -10,7 +10,7 @@ require (
 	github.com/KogenAI/kogen-review v0.0.0-20261204235325-5fdf58ecc4f5
 	github.com/KogenAI/kogen-setup v0.0.0-20261130103318-9188f7e105c0
 	github.com/KogenAI/kogen-shaping v0.0.0-20261205023318-47dc450f42fe
-	github.com/KogenAI/kogen-verification v0.0.0-20261205023904-8a9caabe0d34
+	github.com/KogenAI/kogen-verification v0.0.0-20261205094518-76771dae894f
 )
 
 require golang.org/x/text v0.43.0 // indirect

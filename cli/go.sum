@@ -56,5 +56,7 @@ github.com/KogenAI/kogen-verification v0.0.0-20261205004749-ac06164285ec h1:4H0T
 github.com/KogenAI/kogen-verification v0.0.0-20261205004749-ac06164285ec/go.mod h1:b3TIpodtSQnpvmfgd8lXd5PtiNNn4Y/fQM+IsTj8tQA=
 github.com/KogenAI/kogen-verification v0.0.0-20261205023904-8a9caabe0d34 h1:/BXmML5qHRzZ7K7dPPh0rk/3Jy9IpIP9NQKyEbJgNcY=
 github.com/KogenAI/kogen-verification v0.0.0-20261205023904-8a9caabe0d34/go.mod h1:b3TIpodtSQnpvmfgd8lXd5PtiNNn4Y/fQM+IsTj8tQA=
+github.com/KogenAI/kogen-verification v0.0.0-20261205094518-76771dae894f h1:UzHK5OXnDgrWEukdZ3ujrPZJhD8hdaEHHgiK5LtLRMY=
+github.com/KogenAI/kogen-verification v0.0.0-20261205094518-76771dae894f/go.mod h1:i8WzVol3Po/rrRZqpPlAkHu8v57vFfgRvgaOdtSCsNI=
 golang.org/x/text v0.43.0 h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=
 golang.org/x/text v0.43.0/go.mod h1:hbSIYA/amXcRXTFSZqh8tWHEoqRvvbKPJ2uz/KU+a+s=
