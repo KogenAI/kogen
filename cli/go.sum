@@ -12,12 +12,16 @@ github.com/KogenAI/kogen-build v0.0.0-20261205054927-e500d2a9f7c1 h1:bCeqs94c2Ag
 github.com/KogenAI/kogen-build v0.0.0-20261205054927-e500d2a9f7c1/go.mod h1:sKwpWkbP8c4R4zzwdTz+VJHbnLGyhbljaFjvqBUrZQQ=
 github.com/KogenAI/kogen-build v0.0.0-20261205074422-80eabf832b96 h1:CpxAoFn6jDvJRSx9o5tmEdTN4GC1RGuG+HRe0gl3Czk=
 github.com/KogenAI/kogen-build v0.0.0-20261205074422-80eabf832b96/go.mod h1:sKwpWkbP8c4R4zzwdTz+VJHbnLGyhbljaFjvqBUrZQQ=
+github.com/KogenAI/kogen-build v0.0.0-20261205102347-fba7ef9eb5d6 h1:IvEdnm3hQZ2BRXyVS7OjD+aQSVZKpUNeS4OXh9bn1sY=
+github.com/KogenAI/kogen-build v0.0.0-20261205102347-fba7ef9eb5d6/go.mod h1:zwDH0xPbASJwYe0rpVjEe2PFd5LHvINR78kmD5jm7XI=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261202160150-f7d4ab4c9fc1 h1:Wzrhb7kBZgcfw3lVbLoblvzs8ByNF9GCpKkXiAPgJyM=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261202160150-f7d4ab4c9fc1/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261204211017-ebfbb1cca93b h1:UX+FrzFldgWHIFw9xCdDZvFDn8Ue2t0aFS8CX8SmmUw=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261204211017-ebfbb1cca93b/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261205094133-18e97635fac2 h1:uiX7gsPVbgkJ41N6HsZtuckzQK0EL/GjlA+CX9YbH50=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261205094133-18e97635fac2/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
+github.com/KogenAI/kogen-coordinator v0.0.0-20261205101943-bfb6cebbf9d5 h1:lsXYuxWwjYYk60gbNocdseTQHlN1Vdzd5TWfgu0/WL0=
+github.com/KogenAI/kogen-coordinator v0.0.0-20261205101943-bfb6cebbf9d5/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
 github.com/KogenAI/kogen-executor v0.0.0-20261203143043-bf08f6b8cf13 h1:9KC6MI6bQXRPRMDWc3+xy5Edx2r6odFFvy9/qRJhkpE=
 github.com/KogenAI/kogen-executor v0.0.0-20261203143043-bf08f6b8cf13/go.mod h1:1aw+rhdSBMEagexTyXdL7aRCYZO9Vj1zTx4c88AI+hE=
 github.com/KogenAI/kogen-executor v0.0.0-20261204221752-a3d29c8fdf35 h1:/HWt2ZpBpxVJe7FY9oHEuc9eHz+vNl2LTY/JGlKfZww=
