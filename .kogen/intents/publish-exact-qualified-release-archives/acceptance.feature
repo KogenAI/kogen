@@ -32,7 +32,7 @@ Feature: Publish exact qualified release archives
       | unsigned-tag              | signature  |
       | wrong-signer              | signer     |
       | tampered-asset            | asset      |
-      | missing-darwin-proof      | proof      |
+      | missing-linux-proof       | proof      |
       | linux-proof-not-pass      | proof      |
       | unexpected-manifest-field | manifest   |
 

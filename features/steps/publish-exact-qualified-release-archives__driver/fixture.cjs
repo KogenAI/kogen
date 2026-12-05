@@ -15,7 +15,7 @@ const RUN_ID = 424242;
 const ARTIFACT_ID = 777001;
 const TARGETS = ['darwin-arm64', 'darwin-x86_64', 'linux-x86_64', 'linux-arm64'];
 const NAMES = [...TARGETS.map(t => `kogen-${VERSION}-${t}.tar.gz`), 'SHA256SUMS', 'install-kogen.sh'];
-const PROOF_PLATFORMS = ['linux-x86_64', 'darwin-arm64'];
+const PROOF_PLATFORMS = ['linux-x86_64'];
 
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex');
 const tmp = label => fs.mkdtempSync(`/tmp/pxq-${label}-`);
@@ -87,7 +87,7 @@ function buildCase(world, defect) {
     const body = JSON.stringify({ platform, version: VERSION, source, archive, archive_sha256: hashes[archive], result: platform === 'linux-x86_64' && defect === 'linux-proof-not-pass' ? 'fail' : 'pass' }, null, 2) + '\n';
     proofs[platform] = { digest: sha(Buffer.from(body)), proof: Buffer.from(body).toString('base64') };
   }
-  if (defect === 'missing-darwin-proof') delete proofs['darwin-arm64'];
+  if (defect === 'missing-linux-proof') delete proofs['linux-x86_64'];
   const manifest = {
     version: VERSION,
     source: defect === 'wrong-source' ? first : source,

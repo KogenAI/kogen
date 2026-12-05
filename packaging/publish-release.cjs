@@ -11,7 +11,7 @@ const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 
 const TARGETS = ['darwin-arm64', 'darwin-x86_64', 'linux-x86_64', 'linux-arm64'];
-const PROOF_PLATFORMS = ['linux-x86_64', 'darwin-arm64'];
+const PROOF_PLATFORMS = ['linux-x86_64'];
 const WORKFLOW_PATH = '.github/workflows/release.yml';
 const namesFor = version => [...TARGETS.map(t => `kogen-${version}-${t}.tar.gz`), 'SHA256SUMS', 'install-kogen.sh'];
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');

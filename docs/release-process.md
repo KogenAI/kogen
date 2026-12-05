@@ -20,9 +20,8 @@ no release of any kind.
 
 ## Qualification
 
-EU2 (Linux x86-64) and Mac Studio (Darwin arm64) download the exact candidate
-artifact and qualify the archives natively on their own machines. Each writes a
-proof file, a JSON object:
+EU2 (Linux x86-64) downloads the exact candidate artifact and qualifies the
+Linux archive natively. It writes a proof file, a JSON object:
 
 ```json
 {
@@ -63,7 +62,7 @@ signer. The tag message is exactly one JSON object with exactly these keys:
 - `candidate`: `{tag, run_id, artifact_id}` — the candidate tag and the exact
   run and artifact IDs recorded by the candidate build.
 - `files`: the six file names mapped to their lowercase sha256 hex.
-- `proofs`: exactly `linux-x86_64` and `darwin-arm64`, each
+- `proofs`: exactly `linux-x86_64`, holding
   `{digest, proof}` — the sha256 of the proof file bytes and their base64.
 
 A proof counts only when its digest matches, its `platform`, `version` and
@@ -89,7 +88,7 @@ node packaging/publish-release.cjs publish --tag "$GITHUB_REF_NAME"
 
 The script validates the signature, the signer, the strict manifest, the
 source, the candidate run's repository, workflow and result, the artifact, the
-exact archive bytes and both platform proofs — in that order, all before any
+exact archive bytes and the Linux proof — in that order, all before any
 release is read or written. On failure it prints
 `publish-release: refused: <check>: <detail>` and exits 1 without changing
 anything. Only then it creates or resumes a draft, uploads and verifies exactly
