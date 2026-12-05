@@ -637,6 +637,9 @@ func TestStreamObsCompatibility(t *testing.T) {
 			if wire == "anthropic" {
 				wantKeys = append(wantKeys, "anthropic_stop_reason", "anthropic_end_turn_tool_use")
 			}
+			if wire == "chatgpt" {
+				wantKeys = append(wantKeys, "authentication")
+			}
 			sort.Strings(wantKeys)
 			if !reflect.DeepEqual(keys, wantKeys) {
 				t.Errorf("record fields = %v, want %v", keys, wantKeys)

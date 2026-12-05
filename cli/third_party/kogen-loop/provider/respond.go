@@ -131,10 +131,22 @@ type run struct {
 	so          *streamObs    // the current attempt's stream observations
 	watch       *idleWatch    // the current attempt's first-byte and idle timer
 	sink        delivery.Sink // the engine's early-delivery bridge, nil when there is none
+
+	authPending bool           // this ChatGPT attempt's 401 may trigger a refresh; its record waits for the result
+	pending     *attemptRecord // the deferred record of such a 401 attempt
 }
 
 type operation struct {
 	id, timestamp, model, effort string
+}
+
+// attemptRecord holds one transport attempt's record inputs so a 401 that triggers a
+// refresh can be recorded after the refresh result is known, with its own end time.
+type attemptRecord struct {
+	res        result
+	start, end time.Time
+	ts         string
+	load       any
 }
 
 func (c *Client) cacheFor(req Request) *Cache {
@@ -400,7 +412,7 @@ func (r *run) single() (*Response, error) {
 	case resError:
 		return nil, res.fail.classify(r.k.info, r.model)
 	case resUnauthorized:
-		return nil, r.k.rejected(res.fail.diagnostics())
+		return nil, r.k.rejected(r.k.authDiagnostics(res.fail.diagnostics()))
 	case resTransient:
 		return nil, r.unavailable(res.detail, res.diag)
 	}
@@ -425,6 +437,7 @@ func (r *run) attempts() (*Response, error) {
 		}
 		used := token
 		token = ""
+		r.authPending = r.k.info.chatgpt() && !refreshed && !r.k.managed
 		res, err := r.transport(used)
 		if err != nil {
 			return nil, err
@@ -434,11 +447,17 @@ func (r *run) attempts() (*Response, error) {
 			return r.response(res), nil
 		case resUnauthorized:
 			if keyed || refreshed || r.k.managed {
-				return nil, r.k.rejected(res.fail.diagnostics())
+				return nil, r.k.rejected(r.k.authDiagnostics(res.fail.diagnostics()))
 			}
 			fresh, rerr := r.k.refreshed(used, refreshAfter401)
+			if p := r.pending; p != nil {
+				// The retained inference 401 identifies its refresh result and stays ahead
+				// of any retry record; its timing excludes the refresh exchange.
+				r.pending = nil
+				r.record(p.res, nil, p.start, p.end, p.ts, p.load)
+			}
 			if rerr != nil {
-				return nil, withDiagnostics(rerr, res.fail.diagnostics())
+				return nil, withDiagnostics(rerr, r.k.authDiagnostics(res.fail.diagnostics()))
 			}
 			refreshed = true
 			// A short-lived SuperGrok grant still gets exactly one retry after its 401 refresh.
@@ -543,6 +562,7 @@ func (r *run) transport(token string) (result, error) {
 		r.sink.Attempt()
 	}
 	res, err := r.exchange(token)
+	end := r.k.c.now()
 	r.watch = nil
 	if r.sink != nil && (err != nil || res.kind != resOK) {
 		// A failed attempt leaves nothing running and nothing staged before any retry.
@@ -552,7 +572,11 @@ func (r *run) transport(token string) (result, error) {
 		// The refusal is evidence of the route, whatever happens next.
 		r.markUnsupported()
 	}
-	r.record(res, err, start, ts, load)
+	if err == nil && res.kind == resUnauthorized && r.authPending {
+		r.pending = &attemptRecord{res: res, start: start, end: end, ts: ts, load: load}
+	} else {
+		r.record(res, err, start, end, ts, load)
+	}
 	return res, err
 }
 
@@ -1106,7 +1130,7 @@ func originAddress(origin string) (string, bool) {
 }
 
 // record sends the attempt's usage record to the Observer.
-func (r *run) record(res result, err error, start time.Time, ts string, load any) {
+func (r *run) record(res result, err error, start, end time.Time, ts string, load any) {
 	completed := err == nil && res.kind == resOK
 	outcome := "failed"
 	switch {
@@ -1182,7 +1206,7 @@ func (r *run) record(res result, err error, start time.Time, ts string, load any
 		"cache":                       cache,
 		"usage":                       known.Map(),
 		"usage_state":                 state,
-		"wall_ms":                     r.k.c.now().Sub(start).Milliseconds(),
+		"wall_ms":                     end.Sub(start).Milliseconds(),
 		"outcome":                     outcome,
 		"error":                       errField,
 	} {
@@ -1201,6 +1225,9 @@ func (r *run) record(res result, err error, start time.Time, ts string, load any
 		rec["provider_failure"] = res.diag
 	case res.kind == resUnauthorized && r.k.info.key:
 		rec["provider_failure"] = res.fail.diagnostics()
+	}
+	if a := r.k.authentication(); a != nil {
+		rec["authentication"] = a
 	}
 	if r.k.info.wire == wireMessages {
 		rec["anthropic_stop_reason"] = meta["anthropic_stop_reason"]

@@ -139,6 +139,14 @@ type call struct {
 	expiry   string    // the duration text of the expiry detail; empty: the default 30 minutes
 	baseURL  string    // the role's base_url (openai-compatible only)
 	managed  bool      // the call authenticates with a managed access snapshot
+
+	// Authentication evidence of a native ChatGPT call, recorded as the call proceeds and
+	// snapshotted into each attempt record and auth failure. Empty route for other providers.
+	authRoute   string // chatgpt_oauth or managed_access
+	authOutcome string // not_attempted, accepted or refused
+	authClass   string // bounded failure class, when one is established
+	authStatus  int64  // token endpoint HTTP status of a refusal
+	authReauth  bool   // the recorded cause establishes that reauthorization is required
 }
 
 func (c *Client) newCall(ctx context.Context, s *sys.Session, info Info, budget time.Duration) *call {

@@ -519,6 +519,30 @@ Typed `sys.Error{Class, Reason, Detail, Exit}`. Provider errors keep their exist
   from `vm.loadavg` on darwin and `/proc/loadavg` on linux; it is `null` on any other platform and
   whenever the read fails, which never fails or delays the attempt. Nothing else in the record, the
   requests, retries, waits, budgets or results changes.
+- Native ChatGPT attempt records and authentication failures also carry an additive `authentication`
+  object: in the attempt record, and for an auth failure in the typed `sys.Error.ProviderFailure` and
+  the rendered `provider failure:` line. `route` is `chatgpt_oauth` (a saved interactive OAuth login)
+  or `managed_access` (a managed access snapshot); `refresh_outcome` is `not_attempted`, `accepted` or
+  `refused`. A refusal adds a bounded `failure_class` and the token endpoint's `http_status` nested
+  here (a top-level `http_status` still refers to inference, never the token endpoint).
+  `failure_class` is an allowlisted OAuth error code (`invalid_grant`, `refresh_token_expired`,
+  `refresh_token_reused`, `refresh_token_invalidated`, `temporarily_unavailable`, `server_error`,
+  `invalid_request`, `invalid_client`, `unauthorized_client`, `unsupported_grant_type`,
+  `invalid_scope`) read only from a well-typed flat `error` string or nested `error.code` string;
+  without a recognized code it is `invalid_response` (HTTP 200 without a usable access token),
+  `http_error` (another received HTTP failure), `local_stop` (refresh could not proceed locally, e.g.
+  a lock wait that spends the budget) or `credential_unavailable` (no usable saved interactive login).
+  `reauthorization_required: true` appears only when the recorded cause establishes it: `invalid_grant`,
+  the three refresh-token expiry/reuse/invalidation classes, and `credential_unavailable`; it is
+  omitted for a bare inference 401, an unclassified token HTTP error, malformed or unknown provider
+  data, or a local/transport stop. A completed exchange (HTTP 200 with a nonempty access token) is
+  `accepted` even if saving the rotating credentials then fails (`local_stop` alongside `accepted`).
+  The retained inference 401 that triggers recovery carries its refresh result and stays ahead of any
+  retry record; accepted refresh evidence carries to the retry that uses it, and a later refresh
+  reports its own result. Inference accounting and timing exclude the refresh exchange. The object
+  holds no token, callback data, authorization header, raw provider body, description, request URL or
+  transport error text. Other providers' records and errors are unchanged, and refresh, retry,
+  fallback and storage behavior are unchanged.
 - **Breaking changes** (removed or renamed field, changed meaning, changed engine order, changed default behavior) need `kogen-loop/v2` and `loop/v2`, and consumers must migrate deliberately.
 The external reference described a Kogen-owned synchronized copy at
 `cli/third_party/kogen-loop/`, a `replace` directive, sync script and

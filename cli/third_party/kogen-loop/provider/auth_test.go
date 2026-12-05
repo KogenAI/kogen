@@ -43,8 +43,12 @@ func TestExpiredChatGPTTokenIsRefreshedAndRotationSaved(t *testing.T) {
 	f := newFake(t, textAnswer("ok")).authScript(tokenAnswer("rotated-access", "rotated-refresh", 3600))
 	e := newEnv(t, f)
 	e.saveCreds("chatgpt", e.chatgptCreds("expires_at", e.clk.Now().Unix()+30, "email", "u@example.com", "scope", "openid", "extra", "kept"))
-	if _, err := e.respond(Request{}); err != nil {
+	obs := &observer{}
+	if _, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs); err != nil {
 		t.Fatal(err)
+	}
+	if recs := obs.records(); len(recs) != 1 || !reflect.DeepEqual(recs[0]["authentication"], map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "accepted"}) {
+		t.Fatalf("authentication = %v", recs)
 	}
 	auth := f.authRequests()
 	if len(auth) != 1 || auth[0].Path != "/api/accounts/oauth/token" {
@@ -100,7 +104,8 @@ func TestUnauthorizedRefreshesOnceThenRetries(t *testing.T) {
 	f := newFake(t, unauthorized(), textAnswer("ok")).authScript(tokenAnswer("rotated-access", "rotated-refresh", 3600))
 	e := newEnv(t, f)
 	e.saveCreds("chatgpt", e.chatgptCreds())
-	resp, err := e.respond(Request{})
+	obs := &observer{}
+	resp, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs)
 	if err != nil || len(resp.Items) != 1 {
 		t.Fatal(err)
 	}
@@ -110,6 +115,15 @@ func TestUnauthorizedRefreshesOnceThenRetries(t *testing.T) {
 	}
 	if len(e.clk.slept()) != 0 {
 		t.Fatal("the retry after a refresh waits for nothing")
+	}
+	recs := obs.records()
+	if len(recs) != 2 {
+		t.Fatalf("%d records", len(recs))
+	}
+	for i, rec := range recs {
+		if !reflect.DeepEqual(rec["authentication"], map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "accepted"}) {
+			t.Fatalf("record %d authentication = %v", i, rec["authentication"])
+		}
 	}
 }
 
@@ -122,10 +136,11 @@ func TestSecond401IsRejectedWithDiagnostics(t *testing.T) {
 	e.saveCreds("chatgpt", e.chatgptCreds())
 	_, err := e.respond(Request{})
 	se := mustErr(t, err)
-	if se.Reason != "login" || se.Exit != 4 || se.Detail != "the ChatGPT sign-in was rejected; run kogen provider login chatgpt" {
+	if se.Reason != "login" || se.Exit != 4 || se.Detail != "the ChatGPT sign-in was rejected" {
 		t.Fatalf("err = %v", se)
 	}
-	if !reflect.DeepEqual(se.ProviderFailure, map[string]any{"code": "unauthorized", "type": "authentication_error", "http_status": int64(401)}) {
+	if !reflect.DeepEqual(se.ProviderFailure, map[string]any{"code": "unauthorized", "type": "authentication_error", "http_status": int64(401),
+		"authentication": map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "accepted"}}) {
 		t.Fatalf("provider failure = %v", se.ProviderFailure)
 	}
 	if len(f.authRequests()) != 1 || len(f.requests()) != 2 {
@@ -136,21 +151,43 @@ func TestSecond401IsRejectedWithDiagnostics(t *testing.T) {
 // features/08-chatgpt: a rejected access token and refresh token ask for a new login.
 func TestRejectedTokenAndRejectedRefreshAskForNewLogin(t *testing.T) {
 	t.Parallel()
-	for _, auth := range []handler{jsonAnswer(400, map[string]any{"error": "invalid_grant"}), jsonAnswer(500, map[string]any{}), jsonAnswer(200, map[string]any{})} {
-		f := newFake(t, unauthorized(), textAnswer("never")).authScript(auth)
-		e := newEnv(t, f)
-		bytes := mustEncode(e.chatgptCreds())
-		e.saveCreds("chatgpt", e.chatgptCreds())
-		_, err := e.respond(Request{})
-		se := mustErr(t, err)
-		if se.Detail != "the ChatGPT sign-in was rejected; run kogen provider login chatgpt" || se.ProviderFailure["http_status"] != int64(401) {
-			t.Fatalf("err = %v", se)
-		}
-		got, _ := os.ReadFile(e.credPath("chatgpt"))
-		if string(got) != string(bytes) || len(f.requests()) != 1 {
-			t.Fatal("credentials changed or the request was retried")
-		}
-		mustNotExist(t, lockFile(e, "chatgpt"))
+	cases := []struct {
+		name   string
+		answer handler
+		detail string
+		class  string
+		status int64
+		reauth bool
+	}{
+		{"invalid_grant", jsonAnswer(400, map[string]any{"error": "invalid_grant"}), "the ChatGPT sign-in was rejected; run kogen provider login chatgpt", "invalid_grant", 400, true},
+		{"http_error", jsonAnswer(500, map[string]any{}), "the ChatGPT sign-in was rejected", "http_error", 500, false},
+		{"invalid_response", jsonAnswer(200, map[string]any{}), "the ChatGPT sign-in was rejected", "invalid_response", 200, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t, unauthorized(), textAnswer("never")).authScript(tc.answer)
+			e := newEnv(t, f)
+			bytes := mustEncode(e.chatgptCreds())
+			e.saveCreds("chatgpt", e.chatgptCreds())
+			_, err := e.respond(Request{})
+			se := mustErr(t, err)
+			if se.Detail != tc.detail || se.ProviderFailure["http_status"] != int64(401) {
+				t.Fatalf("err = %v", se)
+			}
+			auth := map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "refused", "failure_class": tc.class, "http_status": tc.status}
+			if tc.reauth {
+				auth["reauthorization_required"] = true
+			}
+			if !reflect.DeepEqual(se.ProviderFailure["authentication"], auth) {
+				t.Fatalf("authentication = %v", se.ProviderFailure["authentication"])
+			}
+			got, _ := os.ReadFile(e.credPath("chatgpt"))
+			if string(got) != string(bytes) || len(f.requests()) != 1 {
+				t.Fatal("credentials changed or the request was retried")
+			}
+			mustNotExist(t, lockFile(e, "chatgpt"))
+		})
 	}
 }
 
@@ -160,10 +197,24 @@ func TestProactiveRefreshFailures(t *testing.T) {
 		name   string
 		answer handler
 		detail string
+		class  string
+		status int64
+		reauth bool
 	}{
-		{"invalid_grant", jsonAnswer(400, map[string]any{"error": "invalid_grant"}), "the ChatGPT sign-in was rejected; run kogen provider login chatgpt"},
-		{"temporarily_unavailable", jsonAnswer(503, map[string]any{"error": "temporarily_unavailable"}), "the ChatGPT sign-in expired and could not be refreshed; run kogen provider login chatgpt"},
-		{"no token", jsonAnswer(200, map[string]any{}), "the ChatGPT sign-in expired and could not be refreshed; run kogen provider login chatgpt"},
+		{"invalid_grant", jsonAnswer(400, map[string]any{"error": "invalid_grant"}), "the ChatGPT sign-in was rejected; run kogen provider login chatgpt", "invalid_grant", 400, true},
+		{"temporarily_unavailable", jsonAnswer(503, map[string]any{"error": "temporarily_unavailable"}), "the ChatGPT sign-in expired and could not be refreshed", "temporarily_unavailable", 503, false},
+		{"no token", jsonAnswer(200, map[string]any{}), "the ChatGPT sign-in expired and could not be refreshed", "invalid_response", 200, false},
+		{"nested reused", jsonAnswer(401, map[string]any{"error": map[string]any{"code": "refresh_token_reused"}}), "the ChatGPT sign-in expired and could not be refreshed; run kogen provider login chatgpt", "refresh_token_reused", 401, true},
+		{"unknown code", jsonAnswer(503, map[string]any{"error": map[string]any{"code": "unrecognized_code"}}), "the ChatGPT sign-in expired and could not be refreshed", "http_error", 503, false},
+		{"refresh_token_expired", jsonAnswer(400, map[string]any{"error": "refresh_token_expired"}), "the ChatGPT sign-in expired and could not be refreshed; run kogen provider login chatgpt", "refresh_token_expired", 400, true},
+		{"refresh_token_invalidated", jsonAnswer(400, map[string]any{"error": "refresh_token_invalidated"}), "the ChatGPT sign-in expired and could not be refreshed; run kogen provider login chatgpt", "refresh_token_invalidated", 400, true},
+		{"server_error", jsonAnswer(400, map[string]any{"error": "server_error"}), "the ChatGPT sign-in expired and could not be refreshed", "server_error", 400, false},
+		{"invalid_request", jsonAnswer(400, map[string]any{"error": "invalid_request"}), "the ChatGPT sign-in expired and could not be refreshed", "invalid_request", 400, false},
+		{"invalid_client", jsonAnswer(400, map[string]any{"error": "invalid_client"}), "the ChatGPT sign-in expired and could not be refreshed", "invalid_client", 400, false},
+		{"unauthorized_client", jsonAnswer(400, map[string]any{"error": "unauthorized_client"}), "the ChatGPT sign-in expired and could not be refreshed", "unauthorized_client", 400, false},
+		{"unsupported_grant_type", jsonAnswer(400, map[string]any{"error": "unsupported_grant_type"}), "the ChatGPT sign-in expired and could not be refreshed", "unsupported_grant_type", 400, false},
+		{"invalid_scope", jsonAnswer(400, map[string]any{"error": "invalid_scope"}), "the ChatGPT sign-in expired and could not be refreshed", "invalid_scope", 400, false},
+		{"malformed code", jsonAnswer(400, map[string]any{"error": map[string]any{"code": 42}}), "the ChatGPT sign-in expired and could not be refreshed", "http_error", 400, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,6 +227,13 @@ func TestProactiveRefreshFailures(t *testing.T) {
 			se := mustErr(t, err)
 			if se.Reason != "login" || se.Exit != 4 || se.Detail != tc.detail {
 				t.Fatalf("err = %v", se)
+			}
+			auth := map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "refused", "failure_class": tc.class, "http_status": tc.status}
+			if tc.reauth {
+				auth["reauthorization_required"] = true
+			}
+			if !reflect.DeepEqual(se.ProviderFailure["authentication"], auth) {
+				t.Fatalf("authentication = %v", se.ProviderFailure["authentication"])
 			}
 			after, _ := os.ReadFile(e.credPath("chatgpt"))
 			if string(before) != string(after) || len(f.requests()) != 0 {
@@ -442,5 +500,107 @@ func TestSuperGrokSecond401IsRejected(t *testing.T) {
 	}
 	if strings.Contains(se.Render(), "synthetic-access") {
 		t.Fatal("token in output")
+	}
+}
+
+func TestRefreshEvidenceWhenNewerCredentialIsAdoptedAfterProactiveRefresh(t *testing.T) {
+	var e *env
+	first := func(w http.ResponseWriter, r *http.Request) {
+		e.saveCreds("chatgpt", e.chatgptCreds("access_token", "other-process-access"))
+		unauthorized()(w, r)
+	}
+	f := newFake(t, first, textAnswer("ok")).authScript(tokenAnswer("rotated-access", "rotated-refresh", 3600))
+	e = newEnv(t, f)
+	e.saveCreds("chatgpt", e.chatgptCreds("expires_at", int64(0)))
+	obs := &observer{}
+	if _, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs); err != nil {
+		t.Fatal(err)
+	}
+	recs := obs.records()
+	want := map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "not_attempted"}
+	if len(recs) != 2 || !reflect.DeepEqual(recs[0]["authentication"], want) || !reflect.DeepEqual(recs[1]["authentication"], want) {
+		t.Fatalf("records: %v", recs)
+	}
+	if len(f.authRequests()) != 1 || bearer(f.requests()[1]) != "Bearer other-process-access" {
+		t.Fatal("unexpected exchange or credential")
+	}
+}
+
+func TestAcceptedRefreshWithCredentialSaveFailure(t *testing.T) {
+	var e *env
+	f := newFake(t, textAnswer("never")).authScript(func(w http.ResponseWriter, r *http.Request) {
+		dir := filepath.Dir(e.credPath("chatgpt"))
+		if err := os.Rename(dir, dir+"-moved"); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := os.WriteFile(dir, []byte("block directory"), 0600); err != nil {
+			t.Error(err)
+			return
+		}
+		tokenAnswer("rotated-access", "rotated-refresh", 3600)(w, r)
+	})
+	e = newEnv(t, f)
+	e.saveCreds("chatgpt", e.chatgptCreds("expires_at", int64(0)))
+	obs := &observer{}
+	_, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs)
+	se := mustErr(t, err)
+	want := map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "accepted", "failure_class": "local_stop"}
+	if !reflect.DeepEqual(se.ProviderFailure["authentication"], want) || len(obs.records()) != 0 || len(f.authRequests()) != 1 || len(f.requests()) != 0 {
+		t.Fatalf("failure %v, attempts %v", se, obs.records())
+	}
+}
+
+func TestAuthenticationEvidenceForMissingAndManagedCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		creds                map[string]any
+		route, class, detail string
+		reauth               bool
+	}{
+		{"missing", nil, "chatgpt_oauth", "credential_unavailable", "not signed in; run kogen provider login chatgpt", true},
+		{"invalid managed", map[string]any{"mode": "managed_access", "provider": "chatgpt"}, "managed_access", "local_stop", "managed access snapshot cannot be used: access_token", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, textAnswer("never"))
+			e := newEnv(t, f)
+			if tc.creds != nil {
+				e.saveCreds("chatgpt", tc.creds)
+			}
+			obs := &observer{}
+			_, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs)
+			se := mustErr(t, err)
+			want := map[string]any{"route": tc.route, "refresh_outcome": "not_attempted", "failure_class": tc.class}
+			if tc.reauth {
+				want["reauthorization_required"] = true
+			}
+			if se.Detail != tc.detail || !reflect.DeepEqual(se.ProviderFailure["authentication"], want) || len(obs.records()) != 0 || len(f.authRequests()) != 0 || len(f.requests()) != 0 {
+				t.Fatalf("failure = %+v, records = %v", se, obs.records())
+			}
+		})
+	}
+}
+
+func TestRefreshTimeExcludedFromAttemptAndSnapshotsRemainDistinct(t *testing.T) {
+	var e *env
+	f := newFake(t, unauthorized(), textAnswer("ok")).authScript(func(w http.ResponseWriter, r *http.Request) {
+		e.clk.advance(5 * time.Second)
+		tokenAnswer("rotated-access", "rotated-refresh", 3600)(w, r)
+	})
+	e = newEnv(t, f)
+	e.saveCreds("chatgpt", e.chatgptCreds())
+	obs := &observer{}
+	if _, err := e.c.Respond(context.Background(), e.s, Request{Role: fixtureRole, Instructions: "fixture"}, obs); err != nil {
+		t.Fatal(err)
+	}
+	recs := obs.records()
+	if len(recs) != 2 || recs[0]["wall_ms"] != int64(0) || recs[1]["request_offset_ms"] != int64(5000) {
+		t.Fatalf("records = %v", recs)
+	}
+	first := recs[0]["authentication"].(map[string]any)
+	second := recs[1]["authentication"].(map[string]any)
+	first["refresh_outcome"] = "changed by observer"
+	if second["refresh_outcome"] != "accepted" {
+		t.Fatal("attempts share authentication map")
 	}
 }

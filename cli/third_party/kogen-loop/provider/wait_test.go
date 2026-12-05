@@ -433,8 +433,11 @@ func TestSingleAttemptDetailsAndNoRefreshAfter401(t *testing.T) {
 	e, f := chatEnv(t, jsonAnswer(401, map[string]any{"error": map[string]any{"code": "unauthorized"}}), httpFail(503, "x", "down"))
 	_, err := single(e)
 	se := mustErr(t, err)
-	if se.Reason != "login" || se.Detail != "the ChatGPT sign-in was rejected; run kogen provider login chatgpt" || len(f.authRequests()) != 0 {
+	if se.Reason != "login" || se.Detail != "the ChatGPT sign-in was rejected" || len(f.authRequests()) != 0 {
 		t.Fatalf("err = %v, %d auth requests", se, len(f.authRequests()))
+	}
+	if !reflect.DeepEqual(se.ProviderFailure["authentication"], map[string]any{"route": "chatgpt_oauth", "refresh_outcome": "not_attempted"}) {
+		t.Fatalf("authentication = %v", se.ProviderFailure["authentication"])
 	}
 	_, err = single(e)
 	if se := mustErr(t, err); se.Detail != "HTTP 503 down" || se.Reason != "unavailable" {
