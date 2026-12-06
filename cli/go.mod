@@ -3,7 +3,7 @@ module kogen
 go 1.27.2
 
 require (
-	github.com/KogenAI/kogen-build v0.0.0-20261206151358-9554116be732
+	github.com/KogenAI/kogen-build v0.0.0-20261206183920-00bf9f36ad50
 	github.com/KogenAI/kogen-coordinator v0.0.0-20261205101943-bfb6cebbf9d5
 	github.com/KogenAI/kogen-executor v0.0.0-20261204221752-a3d29c8fdf35
 	github.com/KogenAI/kogen-loop v0.0.0
