@@ -222,6 +222,7 @@ func exitForPrefix(err error, prefix string) int {
 	if err == nil {
 		return 0
 	}
+	stageSeen.err = err
 	var in *sys.Interrupted
 	if errors.As(err, &in) {
 		return in.ExitCode()

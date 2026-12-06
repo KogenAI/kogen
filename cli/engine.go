@@ -51,6 +51,7 @@ func externalExecutor(role project.Role) (executor.Executor, error) {
 func runEngine(job engineJob) int {
 	inv := job.inv
 	s := sys.New()
+	s.Stdout = seenWriter{s.Stdout}
 	s.Debug("kogen " + inv.command + " in " + s.Cwd)
 	stop := s.WatchSignals()
 	defer stop()

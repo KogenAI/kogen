@@ -348,7 +348,12 @@ func run(args []string, locate func() (string, error)) int {
 	if code, ok := runNative(inv, root); ok {
 		return code
 	}
-	return prepare(inv, root)
+	cwd, _ := os.Getwd()
+	project := cwd
+	if inv.project != "" {
+		project = absFrom(cwd, inv.project)
+	}
+	return withResult(inv, project, func() int { return prepare(inv, root) })
 }
 
 // prepare validates what the Intent commands and init need from the command line and the
