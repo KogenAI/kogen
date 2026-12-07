@@ -323,6 +323,61 @@ func TestOutsideRepositoryAndMissingConfigFixes(t *testing.T) {
 	}
 }
 
+// noHostIdentityEnv keeps the host from giving Git a commit identity. CanCommit probes
+// `git var GIT_AUTHOR_IDENT` and GIT_COMMITTER_IDENT, which still take an identity from the
+// author, committer and EMAIL variables even with user.useConfigOnly=true, so those are dropped
+// on top of runEnv's no-global/no-system configuration isolation.
+func noHostIdentityEnv() []string {
+	var env []string
+	for _, kv := range runEnv() {
+		name := strings.SplitN(kv, "=", 2)[0]
+		if strings.HasPrefix(name, "GIT_AUTHOR_") || strings.HasPrefix(name, "GIT_COMMITTER_") || name == "EMAIL" {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return env
+}
+
+// TestGitCheckCommitIdentity covers checkGit's two commit-identity outcomes directly. It stays
+// outside the six slow readiness tests so the acceptance's fast-only runs include it.
+func TestGitCheckCommitIdentity(t *testing.T) {
+	// gitRepo creates a commit, so its subprocess must not inherit host identity either.
+	for _, kv := range os.Environ() {
+		name := strings.SplitN(kv, "=", 2)[0]
+		if strings.HasPrefix(name, "GIT_AUTHOR_") || strings.HasPrefix(name, "GIT_COMMITTER_") || name == "EMAIL" {
+			t.Setenv(name, "")
+			if err := os.Unsetenv(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Run("no configured identity fails with the configuration fix", func(t *testing.T) {
+		dir := gitRepo(t)
+		_, c := checkGit(&sys.Session{Env: noHostIdentityEnv()}, Input{Project: dir})
+		want := Check{"git", "fail", "no Git user.name and user.email", `run git config user.name "<name>" and git config user.email "<email>" (global or repository)`}
+		if c != want {
+			t.Fatalf("checkGit = %+v, want %+v", c, want)
+		}
+	})
+	t.Run("user.name and user.email configured passes", func(t *testing.T) {
+		dir := gitRepo(t)
+		env := noHostIdentityEnv()
+		for _, args := range [][]string{{"config", "user.name", "T"}, {"config", "user.email", "t@example.invalid"}} {
+			cmd := exec.Command("git", args...)
+			cmd.Dir = dir
+			cmd.Env = env
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+		}
+		_, c := checkGit(&sys.Session{Env: env}, Input{Project: dir})
+		if want := ok("git", "repository "+dir); c != want {
+			t.Fatalf("checkGit = %+v, want %+v", c, want)
+		}
+	})
+}
+
 func checkNames(checks []Check) []string {
 	var names []string
 	for _, c := range checks {

@@ -1,0 +1,35 @@
+# Cover readiness Git check without commit identity
+
+Slug: readiness-git-identity-recovery-test
+Model: not applicable — this adds tests of a pure, stateless branch of one function; there is no new state or transition
+Acceptance:
+- .kogen/intents/readiness-git-identity-recovery-test/acceptance.feature
+- features/steps/readiness-git-identity-recovery-test__steps.js
+
+Add model-free tests to `cli/readiness/readiness_test.go` for the Git check of the readiness report when the examined directory is a Git repository. The tests cover two repositories: one with no configured commit identity, whose Git check fails naming the missing user.name and user.email together with the existing configuration fix, and one with both user.name and user.email configured, whose Git check passes. Both call `checkGit` directly with a temporary repository and an environment that gives Git no identity from the host (no global or system Git configuration and no author, committer or EMAIL variables). The existing tests stay unchanged. Nothing is replaced or removed. Out of scope: any change to `cli/readiness/readiness.go`, to Git identity detection or to the report text.
+
+The new tests are new top-level test functions (or subtests of a new function) in `cli/readiness/readiness_test.go`. They must not be added inside the six existing slow tests `TestClaudeChecks`, `TestRunClaudeAuthStatusErrors`, `TestInstallCheck`, `TestRunReportsInOrderAndChecksTheRepositoryRoot`, `TestRunOutsideRepositoryStillReportsAllChecks` and `TestRunConfigReports`, because acceptance excludes those from its runs to stay within the step time limit.
+
+## Decisions
+- The missing-identity test asserts the whole returned check equals the failure `git` check with detail `no Git user.name and user.email` and fix `run git config user.name "<name>" and git config user.email "<email>" (global or repository)`, using the existing helper `gitRepo` and the existing `checkGit` function. (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go) (source: request)
+- The passing test configures both user.name and user.email in the temporary repository and asserts the check equals the `ok` `git` check whose detail is `repository ` followed by the repository directory. (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go) (source: request)
+- Acceptance runs the readiness package tests in a scratch copy with the six slow existing tests skipped, and mutates the CanCommit condition in the copy only. (decision: D3, round 1) (constraint: new coverage must live outside the six excluded slow tests) (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go; .kogen/project.yaml) (assumption: Observed in this session: the full package took about 60-70 s, the skipped run under 1 s of test time; the three scenarios passed against the correct overlay in a scratch copy.) (source: request)
+- No setting, flag or environment variable is added. (decision: D4, round 1) (evidence: cli/readiness/readiness_test.go) (source: request)
+- Acceptance is one scenario with one step. It compiles the readiness package's test binary once in a scratch copy of `cli` (built with CGO_ENABLED=0 and -trimpath like the project's packaging build, so Go's build cache is reused) where the `if !repo.CanCommit() {` line is replaced by a call that an environment variable switches between the real result, always able to commit and never able to commit, then runs that one binary three times with the six slow existing tests skipped. It needs a failing test when every repository can commit, a failing test when none can, and exit 0 with at least one passing test beyond the existing fast ones on the real result. `cli/readiness/readiness.go` itself is never edited, and the step fails if that line is not present exactly once. One scenario and one compile keep acceptance short because the project's own setup already takes most of the control time cap. (constraint: the new coverage must live outside the six excluded slow tests) (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go; packaging/package.sh; .kogen/project.yaml) (assumption: the Build keeps the new tests out of the six excluded slow existing tests, as stated in the prose) (source: request)
+- The missing-identity test asserts the whole returned check equals the failure git check with detail 'no Git user.name and user.email' and the existing configuration fix. (decision: D1, round 1) (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go) (assumption: A scratch run in this session showed the correct test passing; Kogen did not record it.) (source: request)
+- The passing test configures user.name and user.email and asserts the ok git check naming the repository directory. (decision: D2, round 1) (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go) (source: request)
+- Acceptance is one scenario with one step: it compiles the readiness test binary once in a scratch copy of cli (CGO_ENABLED=0 and -trimpath like the packaging build) with an env-switchable CanCommit condition and runs it three times with the six slow tests skipped; one wrong implementation (no new tests) is supplied. (decision: D5, round 1) (constraint: the new coverage must live outside the six excluded slow tests) (evidence: cli/readiness/readiness.go; cli/readiness/readiness_test.go; packaging/package.sh; .kogen/project.yaml) (assumption: Observed in this external session only: with a build cache warmed by go build -trimpath -buildvcs=false of the readiness package under CGO_ENABLED=0, the test-binary compile took about 9 s versus about 140 s cold; the scenario passed against the correct overlay and failed on the original test file. Kogen's own run time is unmeasured.) (source: request)
+
+## Source comparison
+- Addressed: evidence ev-906dd8bd gap — `checkGit` reporting no Git user.name and user.email with the Git configuration fix has no direct test; the missing-identity test covers it. (evidence: cli/readiness/readiness.go)
+- Addressed: acceptance criterion 1 (repository without identity gives a failed Git check naming user.name and user.email and the configuration fix) by the missing-identity test and the check that disabling that branch makes a test fail; the outside-repository case alone does not catch it.
+- Addressed: acceptance criterion 2 (repository with both fields configured still passes) by the passing test and the check that reporting every repository as lacking an identity makes a test fail.
+- Omitted by request: changing Git identity detection or its report text.
+
+## Tests
+- A Git repository with no commit identity gives the failed Git check naming user.name and user.email with the existing configuration fix: new test of `checkGit` in cli/readiness/readiness_test.go (integration)
+- A Git repository with user.name and user.email configured gives the passing Git check: new test of `checkGit` in cli/readiness/readiness_test.go (integration)
+- The outside-repository failure and the other existing readiness behavior stay as they are: existing readiness tests (existing)
+
+## Feasibility
+- none
