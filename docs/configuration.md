@@ -94,6 +94,7 @@ models:
 ```
 
 Defaults are `gpt-6.1-sol` at `high` for shape, `gpt-6.1-sol` at `medium` for build and `gpt-6.1-terra` at `medium` for review.
+The default review model has no qualification record; the verified Review is gpt-6.1-sol at high or claude-sonnet-5-5 at medium.
 When Claude Code is your only login, init writes the `claude-code` executor for all three roles.
 Each role needs its provider's login only when the role runs; see `kogen provider login` in [getting-started.md](getting-started.md).
 Changing a role changes the approval baseline: approve the Intent again before the next Build.
