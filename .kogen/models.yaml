@@ -1,13 +1,4 @@
 models:
-  shape:
-    provider: chatgpt
-    model: gpt-6.1-sol
-    effort: low
-  build:
-    provider: chatgpt
-    model: gpt-6.1-terra
-    effort: high
-  review:
-    provider: chatgpt
-    model: gpt-6.1-terra
-    effort: medium
+  shape: {executor: claude-code, model: claude-sonnet-5-5, effort: high}
+  build: {provider: openai-compatible, model: qwen4-max, effort: high, base_url: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1"}
+  review: {provider: chatgpt, model: gpt-6.1-terra, effort: medium}
