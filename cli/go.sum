@@ -24,6 +24,8 @@ github.com/KogenAI/kogen-build v0.0.0-20261207081340-8664af5d91e5 h1:S77rnJ4ppLp
 github.com/KogenAI/kogen-build v0.0.0-20261207081340-8664af5d91e5/go.mod h1:xR2sS0fYgtZTUuHPedfApXLM/xVvM36XTETQ4Ly46as=
 github.com/KogenAI/kogen-build v0.0.0-20261207145200-585bee7f42f9 h1:qTGuIN9rWrl81AHbX9GIYMN5gsrDiKqTBj1yiCraoh0=
 github.com/KogenAI/kogen-build v0.0.0-20261207145200-585bee7f42f9/go.mod h1:xR2sS0fYgtZTUuHPedfApXLM/xVvM36XTETQ4Ly46as=
+github.com/KogenAI/kogen-build v0.0.0-20261208153934-7ead603ef280 h1:ImGG5fKWIfkDnRmH3hzv4WZrmTf54GeIiakWZS0bMik=
+github.com/KogenAI/kogen-build v0.0.0-20261208153934-7ead603ef280/go.mod h1:xR2sS0fYgtZTUuHPedfApXLM/xVvM36XTETQ4Ly46as=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261202160150-f7d4ab4c9fc1 h1:Wzrhb7kBZgcfw3lVbLoblvzs8ByNF9GCpKkXiAPgJyM=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261202160150-f7d4ab4c9fc1/go.mod h1:SR9BBvnCfFrNHnL7J3D9lCicIubivffh21/q/4TXIFk=
 github.com/KogenAI/kogen-coordinator v0.0.0-20261204211017-ebfbb1cca93b h1:UX+FrzFldgWHIFw9xCdDZvFDn8Ue2t0aFS8CX8SmmUw=
@@ -50,6 +52,8 @@ github.com/KogenAI/kogen-review v0.0.0-20261206160241-ecd858a26ac4 h1:6xM8nnBDMw
 github.com/KogenAI/kogen-review v0.0.0-20261206160241-ecd858a26ac4/go.mod h1:YLmmnKXgutXlKe9QvAxja/wiXim9r1kByzbBb/MzyjE=
 github.com/KogenAI/kogen-review v0.0.0-20261207081149-80c8dfd833cd h1:qjP0yr/bOWqAgvbx1l2auNLMuTS+y/7f5fvijOwF2M4=
 github.com/KogenAI/kogen-review v0.0.0-20261207081149-80c8dfd833cd/go.mod h1:YLmmnKXgutXlKe9QvAxja/wiXim9r1kByzbBb/MzyjE=
+github.com/KogenAI/kogen-review v0.0.0-20261208150504-a01c0a994f48 h1:hyx+raH78x8hQh11A9pLhgpcwXtTG2g0ufdSsXEsL4I=
+github.com/KogenAI/kogen-review v0.0.0-20261208150504-a01c0a994f48/go.mod h1:YLmmnKXgutXlKe9QvAxja/wiXim9r1kByzbBb/MzyjE=
 github.com/KogenAI/kogen-setup v0.0.0-20261130103318-9188f7e105c0 h1:AMmGyJgGzRgp0UaECNCJIWZmBCkFtKU5zhbk0tK8iw0=
 github.com/KogenAI/kogen-setup v0.0.0-20261130103318-9188f7e105c0/go.mod h1:roMz4ULqqdGEIzmweIZxRjM+Fkk5YjtJYdnUbY5l+xg=
 github.com/KogenAI/kogen-setup v0.0.0-20261207081219-46612f554847 h1:Zia0d8tpHgoL6sYFKCkCkw2+WCJjFQanVtLV3jqO3u0=
