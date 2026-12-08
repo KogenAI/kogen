@@ -8,9 +8,9 @@ require (
 	github.com/KogenAI/kogen-executor v0.0.0-20261207081245-b8004851d456
 	github.com/KogenAI/kogen-loop v0.0.0
 	github.com/KogenAI/kogen-review v0.0.0-20261207081149-80c8dfd833cd
-	github.com/KogenAI/kogen-setup v0.0.0-20261207081219-46612f554847
+	github.com/KogenAI/kogen-setup v0.0.0-20261208141345-1d8b0979bf7d
 	github.com/KogenAI/kogen-shaping v0.0.0-20261207132143-0e1157540a5f
-	github.com/KogenAI/kogen-verification v0.0.0-20261207081624-307e008fd1f3
+	github.com/KogenAI/kogen-verification v0.0.0-20261208141238-d813db86f498
 )
 
 require golang.org/x/text v0.43.0 // indirect
