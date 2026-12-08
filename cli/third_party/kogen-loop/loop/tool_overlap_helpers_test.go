@@ -467,8 +467,17 @@ func olDefs() []any {
 	return defs
 }
 
+// olSearchDirs are the folders the search_text and list_files calls of these tests name as
+// their keys. A path that does not exist is refused before Git runs, so they must exist.
+var olSearchDirs = []string{"first", "second", "third", "x", "y", "p", "a", "b", "d", "elsewhere"}
+
 // olTools are real tools over root with the fake Git.
 func olTools(root string, repo tools.Git, sess *sys.Session) *tools.Tools {
+	for _, d := range olSearchDirs {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			panic(err)
+		}
+	}
 	return &tools.Tools{Root: root, Repo: repo, Session: sess,
 		Enabled: []string{tools.ReadFileTool, tools.WriteFileTool, tools.ListFilesTool, tools.SearchTextTool, tools.ViewImageTool, tools.ShellTool}}
 }

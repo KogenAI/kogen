@@ -27,10 +27,17 @@ func TestTerminateEndsPromptlyWhenTheGroupExitsOnSIGTERM(t *testing.T) {
 			syscall.Kill(-pgid, syscall.SIGKILL)
 			t.Fatalf("group did not start: %q %v", line, err)
 		}
-		go cmd.Wait()
+		reaped := make(chan struct{})
+		go func() { cmd.Wait(); close(reaped) }()
 		start := time.Now()
 		Terminate([]int{pgid})
 		took = append(took, time.Since(start))
+		// An unreaped leader keeps the group visible to kill (EPERM on macOS), so let the parent reap it first.
+		select {
+		case <-reaped:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("group %d leader was not reaped after Terminate", pgid)
+		}
 		if err := syscall.Kill(-pgid, 0); err != syscall.ESRCH {
 			t.Fatalf("group %d is not gone after Terminate: %v", pgid, err)
 		}

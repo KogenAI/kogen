@@ -11,6 +11,7 @@ const (
 	ViewImageTool     = "view_image"
 	ReadFileTool      = "read_file"
 	WriteFileTool     = "write_file"
+	ReplaceTextTool   = "replace_text"
 	ListFilesTool     = "list_files"
 	SearchTextTool    = "search_text"
 	DocumentationTool = "documentation"
@@ -19,7 +20,7 @@ const (
 // Names lists the generic tool names accepted by Definition.
 func Names() []string {
 	return []string{
-		ReadFileTool, WriteFileTool, ListFilesTool, SearchTextTool,
+		ReadFileTool, WriteFileTool, ReplaceTextTool, ListFilesTool, SearchTextTool,
 		ShellTool, ViewImageTool, DocumentationTool,
 	}
 }
@@ -71,7 +72,7 @@ func pathAndContent(minItems bool) map[string]any {
 }
 
 // Definition returns the model-facing definition of a generic tool: shell, view_image,
-// read_file, write_file, list_files, search_text or documentation.
+// read_file, write_file, replace_text, list_files, search_text or documentation.
 // The second result is false for any other name,
 // including Kogen's workflow tools.
 func Definition(name string) (map[string]any, bool) {
@@ -92,6 +93,10 @@ func Definition(name string) (map[string]any, bool) {
 		return fun(name,
 			"Write the whole content of a file of the repository (created with its folders if needed).",
 			map[string]any{"path": str(), "content": str()}, "path", "content"), true
+	case ReplaceTextTool:
+		return fun(name,
+			"Replace the single occurrence of old_text with new_text in an existing file of the repository; the rest of the file stays as it was. The call fails, leaving the file unchanged, when old_text is not found or occurs more than once: give enough surrounding text to make it unique.",
+			map[string]any{"path": str(), "old_text": str(), "new_text": str()}, "path", "old_text", "new_text"), true
 	case ListFilesTool:
 		return fun(name,
 			"List the repository's files (tracked and untracked, not ignored), optionally under a folder inside the repository root; paths outside it, symlinks leaving it and ~ are refused. Each path is printed as named, except that a name holding a control or other non-printable character or invalid UTF-8, or starting with \", is printed as a Go double-quoted string literal (for example \"a\\nb.txt\"): decode it to get the path.",

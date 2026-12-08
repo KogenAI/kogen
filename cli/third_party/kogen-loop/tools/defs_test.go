@@ -12,7 +12,7 @@ import (
 // genericNames are the definitions that live here; testdata/defs_golden.json also holds
 // Kogen's workflow definitions (finish, report_blocker, probe, submit*, shape_batch,
 // worker_result), which Kogen keeps and compares against its own copy of the golden file.
-var genericNames = []string{ShellTool, ViewImageTool, ReadFileTool, WriteFileTool, ListFilesTool, SearchTextTool, DocumentationTool}
+var genericNames = []string{ShellTool, ViewImageTool, ReadFileTool, WriteFileTool, ReplaceTextTool, ListFilesTool, SearchTextTool, DocumentationTool}
 
 // TestGenericDefinitionsMatchTheGolden compares each generic definition with the current
 // model-facing contract in the golden file, as parsed JSON values.

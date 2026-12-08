@@ -99,7 +99,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 				}, olWrite("w1", paths[0], big), olWrite("w2", paths[1], "two"))
 				_ = repo
 				res, err := run.wait(t)
-				if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w1=ok", "w2=ok"}) {
+				if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w1=ok: created " + paths[0] + " (4194304 bytes)", "w2=ok: replaced " + paths[1] + " (3 bytes)"}) {
 					t.Fatalf("outputs %v", got)
 				}
 				b, err := os.ReadFile(filepath.Join(root, paths[1]))
@@ -120,7 +120,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 		}
 		repo.release("d")
 		res, err := run.wait(t)
-		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok", "r=d"}) {
+		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok: created d/f.txt (4194304 bytes)", "r=d"}) {
 			t.Fatalf("outputs %v", got)
 		}
 	})
@@ -137,7 +137,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				run, repo, _, _ := olConflict(t, func(root string) {
-					for _, dir := range []string{"x/y", "b", "d/e"} {
+					for _, dir := range []string{"x/y", "x/b", "b", "d/e"} {
 						if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -152,7 +152,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 				}
 				repo.release(c.key)
 				res, err := run.wait(t)
-				if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok", "l=" + c.key}) {
+				if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok: created " + c.write + " (4194304 bytes)", "l=" + c.key}) {
 					t.Fatalf("outputs %v", got)
 				}
 			})
@@ -168,7 +168,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 			}
 		}, olWrite("w", "a/x.txt", big), olCall("r", "read_file", map[string]any{"path": "a/../b.txt"}))
 		res, err := run.wait(t)
-		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok", "r=1\tbee"}) {
+		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok: created a/x.txt (4194304 bytes)", "r=1\tbee"}) {
 			t.Fatalf("outputs %q", got)
 		}
 	})
@@ -186,7 +186,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 		}
 		repo.release("elsewhere", "d")
 		res, err := run.wait(t)
-		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"r=d", "w=ok", "z=elsewhere"}) {
+		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"r=d", "w=ok: created d/f.txt (1 bytes)", "z=elsewhere"}) {
 			t.Fatalf("outputs %v", got)
 		}
 		if olFiles(root) != "d/f.txt" {
@@ -210,7 +210,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 		}
 		repo.release("a", "b", "x", "ls:y")
 		res, err := run.wait(t)
-		want := []string{"ra=a", "wa=ok", "wb=ok", "rb=b", "x=x", "l=ls:y"}
+		want := []string{"ra=a", "wa=ok: created a/f.txt (1 bytes)", "wb=ok: created b/g.txt (1 bytes)", "rb=b", "x=x", "l=ls:y"}
 		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, want) {
 			t.Fatalf("outputs %v", got)
 		}
@@ -249,7 +249,7 @@ func TestToolOverlapConflicts(t *testing.T) {
 		t.Parallel()
 		run, _, _, _ := olConflict(t, nil, olWrite("w", "f.txt", big), olShell("s", "cat f.txt | wc -c | tr -d ' '"))
 		res, err := run.wait(t)
-		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok", "s=exit status: 0\n4194304\n"}) {
+		if got := olOutputs(t, res, err); !reflect.DeepEqual(got, []string{"w=ok: created f.txt (4194304 bytes)", "s=exit status: 0\n4194304\n"}) {
 			t.Fatalf("outputs %q", got)
 		}
 	})

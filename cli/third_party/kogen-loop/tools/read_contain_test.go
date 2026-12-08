@@ -257,7 +257,7 @@ func TestReadContainOtherTools(t *testing.T) {
 		{"dot", map[string]any{"path": "."}, "a/b.txt\nout-abs\nout-rel\nsecret.txt\nsrc-link\nsrc/a.txt\nsrc/pix.png\ntop.txt"},
 		{"absolute folder", map[string]any{"path": filepath.Join(w.root, "src")}, "src/a.txt\nsrc/pix.png"},
 		{"absolute root", map[string]any{"path": w.root}, "a/b.txt\nout-abs\nout-rel\nsecret.txt\nsrc-link\nsrc/a.txt\nsrc/pix.png\ntop.txt"},
-		{"missing", map[string]any{"path": "nope"}, "(no files)"},
+		{"missing", map[string]any{"path": "nope"}, "error: nope does not exist"},
 	} {
 		t.Run("list_files "+c.name, func(t *testing.T) {
 			if got := run(t, tools, ListFilesTool, c.args); got != c.want {

@@ -84,7 +84,7 @@ func TestLoopRunTerminalWithHooks(t *testing.T) {
 			t.Errorf("%s: %q, %v: the other calls of the batch must run", name, b, err)
 		}
 	}
-	if !reflect.DeepEqual(order, []string{"write_file=ok", "finish=", "write_file=ok"}) || !reflect.DeepEqual(terminals, []bool{false, true, false}) {
+	if !reflect.DeepEqual(order, []string{"write_file=ok: created a.txt (4 bytes)", "finish=", "write_file=ok: created b.txt (4 bytes)"}) || !reflect.DeepEqual(terminals, []bool{false, true, false}) {
 		t.Fatalf("calls %v terminal %v", order, terminals)
 	}
 	// The conversation after the round: the sent input, the replayed calls and the outputs of the calls that ran.
@@ -168,7 +168,7 @@ func TestLoopRunHooksSeeTheRoundInOrder(t *testing.T) {
 	want := []string{
 		"request", "response:gpt-6.1-sol",
 		"before:report_blocker", "handle:report_blocker", "after:report_blocker:noted: stuck",
-		"before:write_file", "after:write_file:ok",
+		"before:write_file", "after:write_file:ok: created a.txt (1 bytes)",
 		"request", "response:gpt-6.1-sol",
 	}
 	if !reflect.DeepEqual(events, want) {

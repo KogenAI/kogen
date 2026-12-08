@@ -73,7 +73,7 @@ func TestCompleteBatchRunsAfterTerminalAndLastTerminalWins(t *testing.T) {
 		t.Fatalf("terminal flags %v", terminals)
 	}
 	// Independently constructed bytes: sent input + replay items + outputs of non-terminal calls.
-	want := marshal(t, []any{userMsg("go"), items[0], items[1], items[2], items[3], fout("r", "1\thello"), fout("w", "ok")})
+	want := marshal(t, []any{userMsg("go"), items[0], items[1], items[2], items[3], fout("r", "1\thello"), fout("w", "ok: created b.txt (1 bytes)")})
 	if got := marshal(t, res.Input); got != want {
 		t.Fatalf("transcript\n got %s\nwant %s", got, want)
 	}

@@ -102,7 +102,7 @@ func TestToolsWriteFileRefusesProtectedPaths(t *testing.T) {
 	s, root, _ := newSession(t)
 	tl := newTools(s, tools.WriteFileTool, tools.ReadFileTool)
 	tl.Protected = []string{"features/accept.feature"}
-	if got := run(t, tl, tools.WriteFileTool, map[string]any{"path": "dir/new.txt", "content": "text\n"}); got != "ok" {
+	if got := run(t, tl, tools.WriteFileTool, map[string]any{"path": "dir/new.txt", "content": "text\n"}); got != "ok: created dir/new.txt (5 bytes)" {
 		t.Fatalf("write_file: %q", got)
 	}
 	if b, err := os.ReadFile(filepath.Join(root, "dir", "new.txt")); err != nil || string(b) != "text\n" {

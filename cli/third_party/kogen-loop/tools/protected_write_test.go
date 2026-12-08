@@ -56,7 +56,7 @@ func TestProtectedWriteDestinations(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "unprotected" {
-				if got.Text != "ok" || got.ErrorKind != "" {
+				if got.Text != "ok: replaced "+path+" (7 bytes)" || got.ErrorKind != "" {
 					t.Fatalf("%+v", got)
 				}
 			} else if got.Text != "refused: checks/accept.txt is part of the approved acceptance baseline" || got.ErrorKind != "protected" {
@@ -147,7 +147,7 @@ func TestProtectedWriteCreatesMissingRoot(t *testing.T) {
 	tool := newTools(root, WriteFileTool)
 	tool.Protected = []string{"protected"}
 	got, err := tool.RunClassified(context.Background(), WriteFileTool, map[string]any{"path": "nested/file", "content": "replace"})
-	if err != nil || got.Text != "ok" {
+	if err != nil || got.Text != "ok: created nested/file (7 bytes)" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "nested/file"))

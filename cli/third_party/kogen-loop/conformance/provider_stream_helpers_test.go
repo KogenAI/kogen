@@ -348,7 +348,7 @@ func checkStreamResume(o streamResumeObservation) error {
 	prior := []any{
 		userMessage("start"),
 		call("c", "write_file", map[string]any{"path": "x.txt", "content": "observed"}),
-		map[string]any{"type": "function_call_output", "call_id": "c", "output": "ok"},
+		map[string]any{"type": "function_call_output", "call_id": "c", "output": "ok: created x.txt (8 bytes)"},
 		map[string]any{"type": "message", "id": "msg-fixture", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": "done"}}},
 	}
 	if !reflect.DeepEqual(o.Stored, prior) {
@@ -383,7 +383,7 @@ func checkStreamChatTool(body map[string]any) error {
 		}
 		if m["type"] == "function_call_output" {
 			found++
-			if m["call_id"] != "c" || m["output"] != "ok" {
+			if m["call_id"] != "c" || m["output"] != "ok: created x.txt (8 bytes)" {
 				return fmt.Errorf("observable write_file result")
 			}
 		}

@@ -40,7 +40,7 @@ func TestWriteFollowsLinkBeforeParent(t *testing.T) {
 			}
 			defer os.Remove(filepath.Join(root, "link"))
 			tool := newTools(root, WriteFileTool, ReadFileTool)
-			if got := linkParentWrite(t, tool, "link/../note.txt"); got.Text != "ok" {
+			if got := linkParentWrite(t, tool, "link/../note.txt"); got.Text != "ok: created link/../note.txt (7 bytes)" {
 				t.Fatalf("%+v", got)
 			}
 			beside := filepath.Join(root, filepath.Dir(target), "note.txt")
@@ -71,7 +71,7 @@ func TestWriteWithoutLinkBeforeParentIsCleaned(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(root, "sub"), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if got := linkParentWrite(t, newTools(root, WriteFileTool), path); got.Text != "ok" {
+		if got := linkParentWrite(t, newTools(root, WriteFileTool), path); got.Text != "ok: created "+path+" (7 bytes)" {
 			t.Fatalf("%s: %+v", path, got)
 		}
 		if !exists(filepath.Join(root, want)) || exists(filepath.Join(root, "a")) || exists(filepath.Join(root, "sub", "b.txt")) {
@@ -102,7 +102,7 @@ func TestWriteLinkBeforeParentProtection(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool.Protected = []string{"note.txt"}
-	if got := linkParentWrite(t, tool, "link/../note.txt"); got.Text != "ok" {
+	if got := linkParentWrite(t, tool, "link/../note.txt"); got.Text != "ok: replaced link/../note.txt (7 bytes)" {
 		t.Fatalf("%+v", got)
 	}
 	if data, _ := os.ReadFile(filepath.Join(root, "note.txt")); string(data) != "keep" {
@@ -172,7 +172,7 @@ func TestWriteLinkBeforeParentThroughOtherLinks(t *testing.T) {
 	if err := os.Symlink("../other", filepath.Join(root, "dest", "deep", "link")); err != nil {
 		t.Fatal(err)
 	}
-	if got := linkParentWrite(t, newTools(root, WriteFileTool), "l2/link/../n.txt"); got.Text != "ok" {
+	if got := linkParentWrite(t, newTools(root, WriteFileTool), "l2/link/../n.txt"); got.Text != "ok: created l2/link/../n.txt (7 bytes)" {
 		t.Fatalf("%+v", got)
 	}
 	if !exists(filepath.Join(root, "dest", "n.txt")) {

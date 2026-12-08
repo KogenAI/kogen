@@ -159,6 +159,8 @@ func (t *Tools) RunClassified(ctx context.Context, name string, args map[string]
 		return t.readFile(args), nil
 	case WriteFileTool:
 		return t.writeFile(args), nil
+	case ReplaceTextTool:
+		return t.replaceText(args), nil
 	case ListFilesTool:
 		return t.listFiles(args), nil
 	case SearchTextTool:
@@ -548,37 +550,133 @@ func (t *Tools) writeFile(args map[string]any) Classified {
 	if msg != "" {
 		return badArg(args, "content", msg)
 	}
-	abs, rel, err := t.resolveWrite(path)
-	if err != nil {
-		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
-	}
-	if slices.Contains(t.Protected, rel) {
-		return failed(api.ToolErrorProtected, "refused: "+rel+" is part of the approved acceptance baseline")
-	}
-	if strings.ContainsRune(abs, 0) {
-		return failed(api.ToolErrorFile, "error: "+path+": "+reason(errBadArg))
-	}
-	if len(t.Protected) > 0 {
-		root, err := resolvedWriteDestination(t.Root)
-		if err != nil {
-			return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
-		}
-		target, err := resolvedWriteDestination(abs)
-		if err != nil {
-			return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
-		}
-		rel = relativeTo(target, root)
-		if slices.Contains(t.Protected, rel) {
-			return failed(api.ToolErrorProtected, "refused: "+rel+" is part of the approved acceptance baseline")
-		}
+	abs, refused := t.writeDestination(path)
+	if refused != nil {
+		return *refused
 	}
 	if err := mkdirAll(filepath.Dir(abs)); err != nil {
 		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
 	}
-	if err := writeFile(abs, content); err != nil {
+	replaced, err := writeFile(abs, content)
+	if err != nil {
 		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
 	}
-	return Classified{Text: "ok"}
+	verb := "created"
+	if replaced {
+		verb = "replaced"
+	}
+	return Classified{Text: fmt.Sprintf("ok: %s %s (%d bytes)", verb, path, len(content))}
+}
+
+// writeDestination resolves path for a write and refuses a protected one before anything
+// is read or changed: the absolute path, or the refused call. write_file and replace_text
+// share it so the two cannot drift.
+func (t *Tools) writeDestination(path string) (string, *Classified) {
+	abs, rel, err := t.resolveWrite(path)
+	if err != nil {
+		c := failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+		return "", &c
+	}
+	if slices.Contains(t.Protected, rel) {
+		c := failed(api.ToolErrorProtected, "refused: "+rel+" is part of the approved acceptance baseline")
+		return "", &c
+	}
+	if strings.ContainsRune(abs, 0) {
+		c := failed(api.ToolErrorFile, "error: "+path+": "+reason(errBadArg))
+		return "", &c
+	}
+	if len(t.Protected) > 0 {
+		root, err := resolvedWriteDestination(t.Root)
+		if err != nil {
+			c := failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+			return "", &c
+		}
+		target, err := resolvedWriteDestination(abs)
+		if err != nil {
+			c := failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+			return "", &c
+		}
+		rel = relativeTo(target, root)
+		if slices.Contains(t.Protected, rel) {
+			c := failed(api.ToolErrorProtected, "refused: "+rel+" is part of the approved acceptance baseline")
+			return "", &c
+		}
+	}
+	return abs, nil
+}
+
+// replaceText replaces the single occurrence of old_text in an existing file with new_text.
+// A missing or repeated old_text, or a missing file, leaves the file untouched.
+func (t *Tools) replaceText(args map[string]any) Classified {
+	path, msg := stringArg(args, "path")
+	if msg != "" {
+		return badArg(args, "path", msg)
+	}
+	oldText, msg := stringArg(args, "old_text")
+	if msg != "" {
+		return badArg(args, "old_text", msg)
+	}
+	newText, msg := stringArg(args, "new_text")
+	if msg != "" {
+		return badArg(args, "new_text", msg)
+	}
+	abs, refused := t.writeDestination(path)
+	if refused != nil {
+		return *refused
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+	}
+	if oldText == "" {
+		return failed(api.ToolErrorFile, "error: "+path+": old_text must not be empty")
+	}
+	content := string(data)
+	switch n := strings.Count(content, oldText); n {
+	case 0:
+		text := "error: " + path + ": old_text not found"
+		normalized := strings.ReplaceAll(content, "\r\n", "\n")
+		if strings.Count(normalized, oldText) == 1 {
+			line := 1 + strings.Count(normalized[:strings.Index(normalized, oldText)], "\n")
+			text += "; file uses CRLF line endings; match starting at line " + strconv.Itoa(line) + "; use \"\\r\\n\" for line breaks in old_text"
+		}
+		return failed(api.ToolErrorFile, text)
+	case 1:
+	default:
+		return failed(api.ToolErrorFile, "error: "+path+": old_text is ambiguous: "+occurrencesText(content, oldText, n))
+	}
+	line := 1 + strings.Count(content[:strings.Index(content, oldText)], "\n")
+	edited := strings.Replace(content, oldText, newText, 1)
+	if _, err := writeFile(abs, edited); err != nil {
+		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+	}
+	return Classified{Text: fmt.Sprintf("ok: replaced 1 occurrence at line %d; file now has %d lines", line, lineCount(edited))}
+}
+
+// maxListedOccurrences bounds how many start lines an ambiguity refusal lists.
+const maxListedOccurrences = 5
+
+// occurrencesText states the count of non-overlapping occurrences of old in content and
+// the 1-based line on which each of the first maxListedOccurrences starts.
+func occurrencesText(content, old string, count int) string {
+	lines := make([]string, 0, maxListedOccurrences)
+	line, offset := 1, 0
+	for len(lines) < maxListedOccurrences {
+		i := strings.Index(content[offset:], old)
+		if i < 0 {
+			break
+		}
+		line += strings.Count(content[offset:offset+i], "\n")
+		lines = append(lines, strconv.Itoa(line))
+		offset += i
+		line += strings.Count(old, "\n")
+		offset += len(old)
+	}
+	text := "it occurs " + strconv.Itoa(count) + " times, starting on lines " + strings.Join(lines, ", ")
+	if count > len(lines) {
+		text += " (more occurrences exist)"
+	}
+	return text
 }
 
 // resolvedWriteDestination follows links even when the eventual destination is missing.
@@ -630,17 +728,18 @@ func resolvedWriteDestination(path string) (string, error) {
 // errBadArg is what a path with a NUL byte is: not a file name at all.
 var errBadArg = errors.New("badarg")
 
-func writeFile(abs, content string) error {
+// writeFile stores content at abs and reports whether it replaced an existing file.
+func writeFile(abs, content string) (bool, error) {
 	if strings.ContainsRune(abs, 0) {
-		return errBadArg
+		return false, errBadArg
 	}
 	target, mode, err := replacementTarget(abs)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tmp, err := createSibling(target, mode)
 	if err != nil {
-		return err
+		return false, err
 	}
 	_, err = tmp.WriteString(content)
 	if cerr := tmp.Close(); err == nil {
@@ -652,7 +751,7 @@ func writeFile(abs, content string) error {
 	if err != nil {
 		os.Remove(tmp.Name())
 	}
-	return err
+	return mode >= 0, err
 }
 
 // replacementTarget is the file a write replaces and the permission bits its replacement
@@ -779,7 +878,8 @@ func (t *Tools) session() *sys.Session {
 }
 
 // pathspec is the Git path restriction for a path argument: none for the root itself. A path
-// that leaves the root, by name, home, `..` or a symlink, is refused with the error text.
+// that leaves the root, by name, home, `..` or a symlink, is refused with the error text, and so
+// is one that does not exist (not found).
 func (t *Tools) pathspec(args map[string]any) ([]string, Classified) {
 	path := "."
 	if _, supplied := args["path"]; supplied {
@@ -801,6 +901,10 @@ func (t *Tools) pathspec(args map[string]any) ([]string, Classified) {
 			return nil, failed(api.ToolErrorOutsideRoot, text)
 		}
 		return nil, failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
+	}
+	// A path that names nothing is not an empty result: Git would answer it as one.
+	if _, err := t.contain(path, false); isErrno(err, syscall.ENOENT) {
+		return nil, failed(api.ToolErrorNotFound, "error: "+path+" does not exist")
 	}
 	// Git sees the path as written when that stays inside; the resolved one otherwise.
 	_, rel := t.resolve(path)
@@ -901,11 +1005,18 @@ func (t *Tools) searchText(args map[string]any) Classified {
 	if refused.Text != "" {
 		return refused
 	}
+	if pattern == "" {
+		return failed(api.ToolErrorGit, "error: pattern is empty; give a regular expression to search for")
+	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return failed(api.ToolErrorGit, "error: invalid pattern: "+strings.TrimPrefix(err.Error(), "error parsing regexp: "))
 	}
-	argv := append([]string{"grep", "-z", "-n", "-I", "-E", "--untracked", "-e", "", "--"}, spec...)
+	argv := []string{"grep", "-z", "-n", "-I", "-E", "--untracked", "-e", "", "--"}
+	if literal, complete := re.LiteralPrefix(); complete && literal != "" {
+		argv = []string{"grep", "-z", "-n", "-I", "-F", "--untracked", "-e", literal, "--"}
+	}
+	argv = append(argv, spec...)
 	res, err := t.repo().Run(argv...)
 	switch {
 	case err != nil:

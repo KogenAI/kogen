@@ -109,7 +109,7 @@ func TestToolOverlapCompatibility(t *testing.T) {
 		if parts, ok := outs["img"].([]any); !ok || len(parts) != 2 || parts[1].(map[string]any)["type"] != "input_image" {
 			t.Fatalf("typed output %v", outs["img"])
 		}
-		if outs["nope"] != "error: unknown tool mystery" || outs["w"] != "ok" || outs["sh"] != "exit status: 0\nshell\n" ||
+		if outs["nope"] != "error: unknown tool mystery" || outs["w"] != "ok: created out.txt (7 bytes)" || outs["sh"] != "exit status: 0\nshell\n" ||
 			!strings.HasPrefix(outs["locked"].(string), "refused: locked.txt") || !strings.HasPrefix(outs["bad"].(string), "error: ../outside") {
 			t.Fatalf("tool text changed: %v", outs)
 		}

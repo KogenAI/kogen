@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -262,9 +263,14 @@ func TestWriteFileCreatesFoldersAndReplacesContent(t *testing.T) {
 	t.Parallel()
 	root, _ := filepath.EvalSymlinks(t.TempDir())
 	tools := newTools(root, ReadFileTool, WriteFileTool)
-	for _, content := range []string{"first\n", "second, longer\n", "", "é\x00\xff\n"} {
-		if got := run(t, tools, WriteFileTool, map[string]any{"path": "a/b/c.txt", "content": content}); got != "ok" {
-			t.Fatalf("%q", got)
+	for i, content := range []string{"first\n", "second, longer\n", "", "é\x00\xff\n"} {
+		verb := "replaced"
+		if i == 0 {
+			verb = "created"
+		}
+		want := fmt.Sprintf("ok: %s a/b/c.txt (%d bytes)", verb, len(content))
+		if got := run(t, tools, WriteFileTool, map[string]any{"path": "a/b/c.txt", "content": content}); got != want {
+			t.Fatalf("%q, want %q", got, want)
 		}
 		data, err := os.ReadFile(filepath.Join(root, "a/b/c.txt"))
 		if err != nil || string(data) != content {
@@ -298,7 +304,7 @@ func TestWriteFileRefusesProtectedPathsHoweverTheyAreSpelled(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "features/a.feature")); err == nil {
 		t.Error("a protected file was written")
 	}
-	if got := run(t, tools, WriteFileTool, map[string]any{"path": "features/b.feature", "content": "x"}); got != "ok" {
+	if got := run(t, tools, WriteFileTool, map[string]any{"path": "features/b.feature", "content": "x"}); got != "ok: created features/b.feature (1 bytes)" {
 		t.Errorf("neighbour: %q", got)
 	}
 	// Only the exact path: neither a prefix nor a case variant is protected.
@@ -431,7 +437,7 @@ func TestListAndSearchUseTheRepoGiven(t *testing.T) {
 	if got := run(t, tools, SearchTextTool, map[string]any{"pattern": "needle"}); strings.Contains(got, "x.log") || !strings.Contains(got, "new.txt:1:needle") {
 		t.Errorf("search: %q", got)
 	}
-	if got := run(t, tools, ListFilesTool, map[string]any{"path": "nothing-here"}); got != "(no files)" {
+	if got := run(t, tools, ListFilesTool, map[string]any{"path": "nothing-here"}); got != "error: nothing-here does not exist" {
 		t.Errorf("list: %q", got)
 	}
 }

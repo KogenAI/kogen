@@ -1,10 +1,15 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/KogenAI/kogen-loop/api"
 )
 
 // scrubber replaces the temporary folders in a result with the names the golden file uses.
@@ -27,6 +32,16 @@ var supersededByContainment = map[string]bool{
 	`list_files {"path":"/tmp"}`:                                 true,
 	`view_image {"path":"~/kogen-missing.png"}`:                  true,
 	`search_text {"pattern":"needle","path":"../x"}`:             true,
+}
+
+// supersededByMissingPath are the golden calls whose path names nothing under the root; the
+// Elixir result was an empty answer, and list_files and search_text now refuse the path as
+// not found. A NUL ends the path argument, so a\u0000b names the missing a.
+var supersededByMissingPath = map[string]string{
+	`list_files {"path":"missing"}`:                          "error: missing does not exist",
+	`list_files {"path":"a\u0000b"}`:                         "error: a does not exist",
+	`search_text {"pattern":"a","path":"a\u0000b"}`:          "error: a does not exist",
+	`search_text {"pattern":"zzz-no-such","path":"missing"}`: "error: missing does not exist",
 }
 
 // supersededByLineRange holds the results the golden file records for line ranges that
@@ -84,6 +99,9 @@ func TestToolsMatchTheElixirResults(t *testing.T) {
 				if text, ok := supersededByLineRange[c.Name+" "+c.Arguments]; ok {
 					wantText = text
 				}
+				if text, ok := supersededByMissingPath[c.Name+" "+c.Arguments]; ok {
+					wantText = text
+				}
 				if c.Name == SearchTextTool && c.Arguments == `{"pattern":"a\u0000b"}` {
 					wantText = "error: pattern contains a NUL character"
 				}
@@ -95,7 +113,8 @@ func TestToolsMatchTheElixirResults(t *testing.T) {
 				case 97:
 					wantText = "1\tone\n2\ttwo\n3\tthree"
 				case 132:
-					wantText = strings.Replace(wantText, "a.txt:1:through link", "a.txt:1:one\na.txt:2:two\na.txt:3:three", 1)
+					// Empty patterns no longer list the repository contents.
+					wantText = "error: pattern is empty; give a regular expression to search for"
 				case 133:
 					wantText = "a.txt:1:one\na.txt:2:two"
 				}
@@ -130,5 +149,62 @@ func TestToolsMatchTheElixirResults(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A path that names nothing is refused as not found before Git runs, while an existing
+// folder or file with an empty Git result keeps the empty answer.
+func TestListAndSearchRefuseAMissingPath(t *testing.T) {
+	t.Parallel()
+	_, root := newRepo(t)
+	write(t, root, "kept.txt", "needle\n")
+	commitAll(t, root)
+	if err := os.Mkdir(filepath.Join(root, "emptydir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tools := newTools(root, ListFilesTool, SearchTextTool)
+	for _, c := range []struct {
+		name string
+		args map[string]any
+		want string
+		kind string
+	}{
+		{ListFilesTool, map[string]any{"path": "nosuchdir"}, "error: nosuchdir does not exist", api.ToolErrorNotFound},
+		{ListFilesTool, map[string]any{"path": "missing/sub"}, "error: missing/sub does not exist", api.ToolErrorNotFound},
+		{SearchTextTool, map[string]any{"pattern": "needle", "path": "nosuchdir"}, "error: nosuchdir does not exist", api.ToolErrorNotFound},
+		{SearchTextTool, map[string]any{"pattern": "needle", "path": "missing/sub"}, "error: missing/sub does not exist", api.ToolErrorNotFound},
+		{ListFilesTool, map[string]any{"path": "emptydir"}, "(no files)", ""},
+		{SearchTextTool, map[string]any{"pattern": "absent", "path": "kept.txt"}, "(no matches)", ""},
+		{SearchTextTool, map[string]any{"pattern": "absent", "path": "emptydir"}, "(no matches)", ""},
+	} {
+		got, err := tools.RunClassified(context.Background(), c.name, c.args)
+		if err != nil {
+			t.Fatalf("%s %v: %v", c.name, c.args, err)
+		}
+		if got.Text != c.want || got.ErrorKind != c.kind {
+			t.Errorf("%s %v: got %q kind %q, want %q kind %q", c.name, c.args, got.Text, got.ErrorKind, c.want, c.kind)
+		}
+	}
+}
+
+// Missing paths must be refused without invoking the configured Git provider.
+type missingPathRepo struct {
+	Git
+	called bool
+}
+
+func (r *missingPathRepo) Run(args ...string) (GitResult, error) {
+	r.called = true
+	return GitResult{}, nil
+}
+
+func TestMissingPathDoesNotRunGit(t *testing.T) {
+	repo := &missingPathRepo{}
+	tl := &Tools{Root: t.TempDir(), Repo: repo, Enabled: []string{ListFilesTool, SearchTextTool}}
+	for _, name := range []string{ListFilesTool, SearchTextTool} {
+		got, err := tl.RunClassified(context.Background(), name, map[string]any{"path": "missing/sub", "pattern": "needle"})
+		if err != nil || got.Text != "error: missing/sub does not exist" || got.ErrorKind != api.ToolErrorNotFound || repo.called {
+			t.Fatalf("%s: result %#v error %v Git called %v", name, got, err, repo.called)
+		}
 	}
 }

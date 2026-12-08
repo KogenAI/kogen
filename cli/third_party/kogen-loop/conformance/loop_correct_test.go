@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -133,7 +134,7 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 	}
 
 	// Creation: folders are made and the mode is what 0666 and the umask give.
-	if got := lcWrite(t, tl, "new/dir/a.txt", "first\n"); got != "ok" {
+	if got := lcWrite(t, tl, "new/dir/a.txt", "first\n"); got != "ok: created new/dir/a.txt (6 bytes)" {
 		t.Fatalf("creation: %q", got)
 	}
 	ref := filepath.Join(root, "umask-reference")
@@ -151,7 +152,7 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, content := range []string{"second, longer\n", "", "é\x00\xff\n"} {
-		if got := lcWrite(t, tl, "new/dir/a.txt", content); got != "ok" || readAll("new/dir/a.txt") != content {
+		if got := lcWrite(t, tl, "new/dir/a.txt", content); got != fmt.Sprintf("ok: replaced new/dir/a.txt (%d bytes)", len(content)) || readAll("new/dir/a.txt") != content {
 			t.Errorf("replacement with %q: %q, file %q", content, got, readAll("new/dir/a.txt"))
 		}
 	}
@@ -172,7 +173,7 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 	os.Symlink("target.txt", filepath.Join(root, "link.txt"))
 	os.Symlink(filepath.Join(root, "link.txt"), filepath.Join(root, "link2.txt"))
 	for _, name := range []string{"link.txt", "link2.txt"} {
-		if got := lcWrite(t, tl, name, "via "+name); got != "ok" {
+		if got := lcWrite(t, tl, name, "via "+name); got != fmt.Sprintf("ok: replaced %s (%d bytes)", name, len("via "+name)) {
 			t.Errorf("%s: %q", name, got)
 		}
 		if st, err := os.Lstat(filepath.Join(root, name)); err != nil || st.Mode()&os.ModeSymlink == 0 {
@@ -191,12 +192,12 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "dest"), []byte("root"), 0o600)
 	os.Symlink("physical/sub", filepath.Join(root, "intermediate"))
 	os.Symlink("intermediate/../dest", filepath.Join(root, "complex-link"))
-	if got := lcWrite(t, tl, "complex-link", "updated"); got != "ok" || readAll("physical/dest") != "updated" || readAll("dest") != "root" {
+	if got := lcWrite(t, tl, "complex-link", "updated"); got != "ok: replaced complex-link (7 bytes)" || readAll("physical/dest") != "updated" || readAll("dest") != "root" {
 		t.Errorf("symlink with intermediate ..: %q, physical %q, root %q", got, readAll("physical/dest"), readAll("dest"))
 	}
 	// A dangling link creates its target.
 	os.Symlink("made-by-link.txt", filepath.Join(root, "dangling.txt"))
-	if got := lcWrite(t, tl, "dangling.txt", "made"); got != "ok" || readAll("made-by-link.txt") != "made" {
+	if got := lcWrite(t, tl, "dangling.txt", "made"); got != "ok: created dangling.txt (4 bytes)" || readAll("made-by-link.txt") != "made" {
 		t.Errorf("dangling link: %q", got)
 	}
 
@@ -228,7 +229,7 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 	if err := os.Link(filepath.Join(root, "hard.txt"), filepath.Join(root, "alias.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if got := lcWrite(t, tl, "hard.txt", "two"); got != "ok" || readAll("hard.txt") != "two" || readAll("alias.txt") != "one" {
+	if got := lcWrite(t, tl, "hard.txt", "two"); got != "ok: replaced hard.txt (3 bytes)" || readAll("hard.txt") != "two" || readAll("alias.txt") != "one" {
 		t.Errorf("hardlink: %q, hard %q, alias %q", got, readAll("hard.txt"), readAll("alias.txt"))
 	}
 

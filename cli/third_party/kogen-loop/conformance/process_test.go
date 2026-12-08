@@ -304,7 +304,7 @@ func TestUnknownToolRefusalListsTheTools(t *testing.T) {
 	f := newFakeProvider(t, nil)
 	r := runCLI(t, w, f, w.task(map[string]any{"tools": []string{"read_file", "teleport"}}))
 	expectRefusal(t, r, f, "loop", "invalid_task", 2)
-	if got := r.first("error")["detail"]; got != "unknown tool teleport; the tools are read_file, write_file, list_files, search_text, shell, view_image, documentation" {
+	if got := r.first("error")["detail"]; got != "unknown tool teleport; the tools are read_file, write_file, replace_text, list_files, search_text, shell, view_image, documentation" {
 		t.Errorf("detail %q", got)
 	}
 	if r.first("session.started") != nil {
@@ -749,7 +749,7 @@ func TestCapabilitiesNeedNoNetworkOrCredentials(t *testing.T) {
 	if got := caps["providers"]; !match([]any{"chatgpt", "supergrok", "opencode-go", "anthropic", "openai-compatible", "messages-compatible"}, got) {
 		t.Errorf("providers %v", got)
 	}
-	if got := caps["tools"]; !match([]any{"read_file", "write_file", "list_files", "search_text", "shell", "view_image", "documentation"}, got) {
+	if got := caps["tools"]; !match([]any{"read_file", "write_file", "replace_text", "list_files", "search_text", "shell", "view_image", "documentation"}, got) {
 		t.Errorf("tools %v", got)
 	}
 	if got := caps["context_policies"]; !match([]any{"condense_over_budget"}, got) {
