@@ -35,7 +35,7 @@ func TestReadFileNamesBinaryFiles(t *testing.T) {
 		{"binary with range", map[string]any{"path": "blob.bin", "start_line": int64(1), "end_line": int64(1)}, notice("blob.bin", 6)},
 		{"crlf", map[string]any{"path": "crlf.txt"}, "1\tone\r\n2\ttwo\r\n3\tthree"},
 		{"multi-byte", map[string]any{"path": "utf8.txt"}, "1\tcafé naïve\n2\t日本語\n3\t漢字 🙂"},
-		{"empty", map[string]any{"path": "empty.txt"}, ""},
+		{"empty", map[string]any{"path": "empty.txt"}, "(empty file)"},
 		{"range", map[string]any{"path": "four.txt", "start_line": int64(2), "end_line": int64(3)}, "2\ttwo\n3\tthree"},
 	}
 	for _, c := range cases {

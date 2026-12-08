@@ -51,7 +51,11 @@ func (t *Tools) Snapshot() string {
 		if total += len(data); total > snapshotMaxBytes {
 			return ""
 		}
-		sections.WriteString("\n\nread_file " + strconv.Quote(name) + ":\n" + Cut(numbered(string(data), nil, nil)))
+		shown := EmptyFileText
+		if len(data) > 0 {
+			shown = Cut(numbered(string(data), nil, nil))
+		}
+		sections.WriteString("\n\nread_file " + strconv.Quote(name) + ":\n" + shown)
 	}
 	return SnapshotHeader + "\n\nlist_files:\n" + Cut(listing) + sections.String()
 }

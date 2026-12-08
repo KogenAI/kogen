@@ -420,6 +420,10 @@ func isErrno(err error, want syscall.Errno) bool {
 
 // ---- the tools ----
 
+// EmptyFileText is what read_file returns for a file with zero bytes, whatever the line
+// arguments say; the workspace snapshot shows the same text.
+const EmptyFileText = "(empty file)"
+
 func (t *Tools) readFile(args map[string]any) Classified {
 	path, msg := stringArg(args, "path")
 	if msg != "" {
@@ -445,6 +449,8 @@ func (t *Tools) readFile(args map[string]any) Classified {
 	case err == nil && (slices.Contains(data, 0) || !utf8.Valid(data)):
 		return Classified{Text: path + ": binary file, " + strconv.Itoa(len(data)) +
 			" bytes (contains a NUL byte or is not valid UTF-8); content not shown"}
+	case err == nil && len(data) == 0:
+		return Classified{Text: EmptyFileText}
 	case err == nil:
 		text := string(data)
 		if lines := lineCount(text); hasStart && from > lines {
@@ -644,6 +650,9 @@ func (t *Tools) replaceText(args map[string]any) Classified {
 	case 1:
 	default:
 		return failed(api.ToolErrorFile, "error: "+path+": old_text is ambiguous: "+occurrencesText(content, oldText, n))
+	}
+	if oldText == newText {
+		return Classified{Text: "error: " + path + ": old_text and new_text are identical; nothing to change", MalformedClass: api.MalformedConflictingArguments}
 	}
 	line := 1 + strings.Count(content[:strings.Index(content, oldText)], "\n")
 	edited := strings.Replace(content, oldText, newText, 1)

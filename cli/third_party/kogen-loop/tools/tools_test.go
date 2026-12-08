@@ -52,6 +52,8 @@ var supersededByLineRange = map[string]string{
 	`read_file {"path":"a.txt","start_line":2.0}`:                            "error: argument start_line must be an integer",
 	`read_file {"path":"a.txt","start_line":1e0,"end_line":2}`:               "error: argument start_line must be an integer",
 	`read_file {"path":"a.txt","end_line":2.5}`:                              "error: argument end_line must be an integer",
+	`read_file {"path":"empty.txt"}`:                                         EmptyFileText,
+	`read_file {"path":"empty-new.txt"}`:                                     EmptyFileText,
 	`read_file {"path":"a.txt","start_line":99}`:                             "(start_line 99 is past the end of a.txt; line count: 3)",
 	`read_file {"path":"a.txt","end_line":0}`:                                "error: end_line 0 is before start_line 1",
 	`read_file {"path":"a.txt","end_line":-1}`:                               "error: end_line -1 is before start_line 1",

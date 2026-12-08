@@ -470,10 +470,10 @@ func TestReadFileLineRangeFeedback(t *testing.T) {
 		{`{"path":"a.txt","start_line":99}`, "(start_line 99 is past the end of a.txt; line count: 3)", "", ""},
 		{`{"path":"a.txt","start_line":4}`, "(start_line 4 is past the end of a.txt; line count: 3)", "", ""},
 		{`{"path":"a.txt","start_line":3}`, "3\tthree", "", ""},
-		{`{"path":"e.txt","start_line":1}`, "(start_line 1 is past the end of e.txt; line count: 0)", "", ""},
-		{`{"path":"e.txt","start_line":0}`, "(start_line 1 is past the end of e.txt; line count: 0)", "", ""},
-		{`{"path":"e.txt"}`, "", "", ""},
-		{`{"path":"e.txt","end_line":5}`, "", "", ""},
+		{`{"path":"e.txt","start_line":1}`, "(empty file)", "", ""},
+		{`{"path":"e.txt","start_line":0}`, "(empty file)", "", ""},
+		{`{"path":"e.txt"}`, "(empty file)", "", ""},
+		{`{"path":"e.txt","end_line":5}`, "(empty file)", "", ""},
 		{`{"path":"a.txt","start_line":"2"}`, "error: argument start_line must be an integer", "", "wrong_argument_type"},
 		{`{"path":"a.txt","start_line":2.5}`, "error: argument start_line must be an integer", "", "wrong_argument_type"},
 		{`{"path":"a.txt","start_line":2.0}`, "error: argument start_line must be an integer", "", "wrong_argument_type"},
@@ -503,6 +503,31 @@ func TestReadFileLineRangeFeedback(t *testing.T) {
 		}
 		if got.Text != c.text || got.ErrorKind != c.kind || got.MalformedClass != c.class {
 			t.Errorf("%s = %q kind %q class %q, want %q %q %q", c.args, got.Text, got.ErrorKind, got.MalformedClass, c.text, c.kind, c.class)
+		}
+	}
+}
+
+func TestReadFileNamesAnEmptyFile(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for name, content := range map[string]string{"empty.txt": "", "nl.txt": "\n", "two.txt": "alpha\nbeta\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tl := &Tools{Root: root, Enabled: []string{ReadFileTool}}
+	for _, c := range []struct{ args, text string }{
+		{`{"path":"empty.txt"}`, "(empty file)"},
+		{`{"path":"empty.txt","start_line":1,"end_line":5}`, "(empty file)"},
+		{`{"path":"nl.txt"}`, "1\t"},
+		{`{"path":"two.txt"}`, "1\talpha\n2\tbeta"},
+	} {
+		got, err := tl.CallClassified(context.Background(), Call{Name: ReadFileTool, Arguments: c.args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Text != c.text || got.ErrorKind != "" || got.MalformedClass != "" {
+			t.Errorf("%s: got %+v, want text %q", c.args, got, c.text)
 		}
 	}
 }
