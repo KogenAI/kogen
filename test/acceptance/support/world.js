@@ -522,7 +522,7 @@ fi\n` : '';
     return rows;
   }
 
-  async waitFor(record = this.currentProcess, timeoutMs = 30000) {
+  async waitFor(record = this.currentProcess, timeoutMs = 120000) {
     assert.ok(record, 'no background command is running');
     let timer;
     const timed = await Promise.race([

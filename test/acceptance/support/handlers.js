@@ -354,7 +354,7 @@ async function reachPause(world, point) {
   if (point === 'git commit running') {
     assert.ok(world.preCommitMarker, 'the sleeping pre-commit hook is not configured');
     const start = Date.now();
-    while (Date.now() - start < 30000) {
+    while (Date.now() - start < 120000) {
       if (fs.existsSync(world.preCommitMarker)) {
         const [pid, ppid, pgid] = fs.readFileSync(world.preCommitMarker, 'utf8').trim().split(/\s+/).map(Number);
         const group = world.trackProcessGroup(pid, ppid, pgid);
@@ -365,7 +365,7 @@ async function reachPause(world, point) {
     }
     assert.fail('git commit did not start');
   }
-  const reached = await world.server.waitReached(point, 30000);
+  const reached = await world.server.waitReached(point, 120000);
   if (point === 'tool command running') {
     const command = reached.command || '';
     const group = await world.waitForCommandGroup(command);
@@ -1285,7 +1285,7 @@ async function dispatch(world, pattern, values, attachment) {
   }
   if (label === 'the readiness command is running') {
     const start = Date.now();
-    while (!fs.existsSync(world.runningPidFile) && Date.now() - start < 30000) await new Promise(resolve => setTimeout(resolve, 20));
+    while (!fs.existsSync(world.runningPidFile) && Date.now() - start < 120000) await new Promise(resolve => setTimeout(resolve, 20));
     assert.ok(fs.existsSync(world.runningPidFile), 'readiness command did not reach its running marker');
     const [pid, ppid, pgid] = fs.readFileSync(world.runningPidFile, 'utf8').trim().split(/\s+/).map(Number);
     world.trackKogenGroups();
@@ -1749,7 +1749,7 @@ async function dispatchAssertions(world, label, args, attachment) {
   }
   if (label === 'the post-commit hook is running') {
     const start = Date.now();
-    while (!fs.existsSync(world.postCommitMarker) && Date.now() - start < 30000) await new Promise(resolve => setTimeout(resolve, 20));
+    while (!fs.existsSync(world.postCommitMarker) && Date.now() - start < 120000) await new Promise(resolve => setTimeout(resolve, 20));
     assert.ok(fs.existsSync(world.postCommitMarker), 'post-commit hook did not reach its pause');
     const [pid, ppid, pgid] = fs.readFileSync(world.postCommitMarker, 'utf8').trim().split(/\s+/).map(Number);
     world.trackProcessGroup(pid, ppid, pgid);

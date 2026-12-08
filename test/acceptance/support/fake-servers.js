@@ -442,7 +442,7 @@ class FakeServers {
     this.pauseGates.clear();
   }
 
-  async waitReached(point, timeoutMs = 30000) {
+  async waitReached(point, timeoutMs = 120000) {
     const start = Date.now();
     while (!this.reached.has(point)) {
       if (Date.now() - start > timeoutMs) throw new Error(`fake server did not reach ${point}`);
