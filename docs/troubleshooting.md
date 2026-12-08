@@ -91,6 +91,30 @@ intent/not_found: Intent does not exist: is-even (looked in .kogen/intents/is-ev
 `kogen intent shape --revise`, `approve` and `build` print this when no Intent has that slug. The first line names the slug and the folder searched. The indented line starting `kogen intent list shows existing Intents;` also names the command that shapes a new Intent, and an indented `did you mean:` line follows when a similar Intent exists.
 Run `kogen intent list` to see the Intents and Build attempts of the project, and check the slug and the folder you are in.
 
+### Intent not approved
+
+```
+intent/not_approved: <slug> is not approved; review it with kogen intent approve <slug>
+```
+
+`kogen intent build <slug>` prints this with exit status 5 when the Intent has no current approval. Either it was never approved, or it already landed: landing removes the approval, so building a landed Intent again gives the same refusal. Review the Intent and approve it:
+
+```sh
+kogen intent approve <slug>
+```
+
+### Intent changed after approval
+
+```
+intent/changed_since_approval: <slug> changed after approval and is now <sha8>; review it again with kogen intent approve <slug>
+```
+
+`kogen intent build <slug>` prints this with exit status 1: a file of the Intent changed after approval, so the approval no longer matches the Intent. `<sha8>` is the first 8 characters of the hash of the Intent as it is now. Review the changes and approve again:
+
+```sh
+kogen intent approve <slug>
+```
+
 ### Inspect outside a project
 
 `kogen intent inspect <id>` outside a Kogen project answers with one JSON line whose `error.detail` names the folder that was looked at. Run `kogen init` in the project folder, or pass `--project` with its path.
