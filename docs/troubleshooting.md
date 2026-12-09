@@ -91,6 +91,15 @@ intent/not_found: Intent does not exist: is-even (looked in .kogen/intents/is-ev
 `kogen intent shape --revise`, `approve` and `build` print this when no Intent has that slug. The first line names the slug and the folder searched. The indented line starting `kogen intent list shows existing Intents;` also names the command that shapes a new Intent, and an indented `did you mean:` line follows when a similar Intent exists.
 Run `kogen intent list` to see the Intents and Build attempts of the project, and check the slug and the folder you are in.
 
+### Intent already shaped
+
+```
+intent/exists: <slug> is already shaped; edit its files, or delete .kogen/intents/<slug>/ and shape again
+```
+
+`kogen intent shape <slug>` prints this with exit status 5 when `.kogen/intents/<slug>` already holds a shaped Intent. The refusal costs no model time: it comes before any model request. To keep the Intent, edit its files and run `kogen intent approve <slug>` to review and approve it. To start over, delete the folder `.kogen/intents/<slug>/` and shape again.
+Pending shaping questions are answered with `kogen intent shape <slug> <file>` and are not refused with this message.
+
 ### Intent not approved
 
 ```
