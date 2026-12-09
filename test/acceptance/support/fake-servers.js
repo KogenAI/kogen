@@ -258,6 +258,7 @@ class FakeServers {
   }
 
   async handleProvider(req, res) {
+    res.setHeader('connection', 'close');
     if (req.method !== 'POST' || req.url !== '/v1/responses') {
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { code: 'not_found', message: 'not found' } }));
