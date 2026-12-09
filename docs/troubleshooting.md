@@ -115,6 +115,18 @@ intent/changed_since_approval: <slug> changed after approval and is now <sha8>; 
 kogen intent approve <slug>
 ```
 
+### HEAD moved during a Build
+
+```
+candidate/head_moved: HEAD moved from <a8> to <b8> during the Build; nothing was committed
+```
+
+`kogen intent build <slug>` prints this with exit status 1: another commit landed on the checked-out branch while the Build ran. `<a8>` is the first 8 characters of the HEAD recorded when the Build started, and `<b8>` is the first 8 characters of the HEAD found at commit time. The Build committed nothing. Look at the commits that moved HEAD, then run the Build again:
+
+```sh
+kogen intent build <slug>
+```
+
 ### Inspect outside a project
 
 `kogen intent inspect <id>` outside a Kogen project answers with one JSON line whose `error.detail` names the folder that was looked at. Run `kogen init` in the project folder, or pass `--project` with its path.

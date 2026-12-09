@@ -329,6 +329,7 @@ func TestProjectAnswersDocumentIsCurrent(t *testing.T) {
 		"kogen intent list shows existing Intents;",
 		"intent/not_approved: <slug> is not approved; review it with kogen intent approve <slug>",
 		"intent/changed_since_approval: <slug> changed after approval and is now <sha8>; review it again with kogen intent approve <slug>",
+		"candidate/head_moved: HEAD moved from <a8> to <b8> during the Build; nothing was committed",
 	} {
 		if !strings.Contains(doc, want) {
 			t.Fatal("missing", want)
