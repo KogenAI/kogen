@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/KogenAI/kogen-loop/api"
 	"github.com/KogenAI/kogen-loop/loop"
 	"github.com/KogenAI/kogen-loop/provider"
 	"github.com/KogenAI/kogen-loop/sys"
@@ -203,8 +204,17 @@ func TestLoopCorrectCompatibility(t *testing.T) {
 
 	// Nonregular targets are refused without a change.
 	os.Mkdir(filepath.Join(root, "folder"), 0o755)
-	if got := lcWrite(t, tl, "folder", "x"); got != "error: folder: eisdir" {
-		t.Errorf("folder: %q", got)
+	if err := os.Symlink("folder", filepath.Join(root, "folder-link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"folder", "folder-link"} {
+		got, err := tl.RunClassified(context.Background(), tools.WriteFileTool, map[string]any{"path": path, "content": "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Text != "error: "+path+" is a folder; choose a file path inside it" || got.ErrorKind != api.ToolErrorIsFolder {
+			t.Errorf("%s: text %q, kind %q", path, got.Text, got.ErrorKind)
+		}
 	}
 	if err := syscall.Mkfifo(filepath.Join(root, "fifo"), 0o644); err != nil {
 		t.Fatal(err)

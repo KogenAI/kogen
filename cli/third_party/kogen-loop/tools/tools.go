@@ -424,6 +424,8 @@ func isErrno(err error, want syscall.Errno) bool {
 // arguments say; the workspace snapshot shows the same text.
 const EmptyFileText = "(empty file)"
 
+const maxReadFileBytes = 4_194_304
+
 func (t *Tools) readFile(args map[string]any) Classified {
 	path, msg := stringArg(args, "path")
 	if msg != "" {
@@ -445,7 +447,10 @@ func (t *Tools) readFile(args map[string]any) Classified {
 		}
 	}
 	data, err := t.readContained(path)
+	var tooLarge readFileTooLargeError
 	switch {
+	case errors.As(err, &tooLarge):
+		return failed(api.ToolErrorFile, fmt.Sprintf("error: file too large to read: %s is %d bytes; the limit is %d bytes", path, tooLarge.size, maxReadFileBytes))
 	case err == nil && (slices.Contains(data, 0) || !utf8.Valid(data)):
 		return Classified{Text: path + ": binary file, " + strconv.Itoa(len(data)) +
 			" bytes (contains a NUL byte or is not valid UTF-8); content not shown"}
@@ -565,6 +570,9 @@ func (t *Tools) writeFile(args map[string]any) Classified {
 	}
 	replaced, err := writeFile(abs, content)
 	if err != nil {
+		if isErrno(err, syscall.EISDIR) {
+			return failed(api.ToolErrorIsFolder, "error: "+path+" is a folder; choose a file path inside it")
+		}
 		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
 	}
 	verb := "created"

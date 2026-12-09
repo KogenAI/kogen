@@ -104,6 +104,17 @@ func TestToolsMatchTheElixirResults(t *testing.T) {
 				if text, ok := supersededByMissingPath[c.Name+" "+c.Arguments]; ok {
 					wantText = text
 				}
+				// Folder refusals now name the destination and tell the caller to choose a file.
+				if c.Name == WriteFileTool {
+					switch c.Arguments {
+					case `{"path":"dir","content":"x"}`:
+						wantText = "error: dir is a folder; choose a file path inside it"
+					case `{"path":"","content":"x"}`:
+						wantText = "error:  is a folder; choose a file path inside it"
+					case `{"path":"a.txt/..","content":"x"}`:
+						wantText = "error: a.txt/.. is a folder; choose a file path inside it"
+					}
+				}
 				if c.Name == SearchTextTool && c.Arguments == `{"pattern":"a\u0000b"}` {
 					wantText = "error: pattern contains a NUL character"
 				}

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -150,7 +151,15 @@ func (t *Tools) openRoot(path string) (*os.Root, string, error) {
 	return root, rel, nil
 }
 
-// readContained is the whole content of the file path names inside Root.
+type readFileTooLargeError struct {
+	size int64
+}
+
+func (e readFileTooLargeError) Error() string {
+	return fmt.Sprintf("file is %d bytes; the limit is %d bytes", e.size, maxReadFileBytes)
+}
+
+// readContained is the whole content of the file path names inside Root, within the read_file size limit.
 func (t *Tools) readContained(path string) ([]byte, error) {
 	root, rel, err := t.openRoot(path)
 	if err != nil {
@@ -162,6 +171,13 @@ func (t *Tools) readContained(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode().IsRegular() && info.Size() > maxReadFileBytes {
+		return nil, readFileTooLargeError{size: info.Size()}
+	}
 	return io.ReadAll(f)
 }
 
