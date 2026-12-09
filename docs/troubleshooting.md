@@ -136,6 +136,16 @@ candidate/head_moved: HEAD moved from <a8> to <b8> during the Build; nothing was
 kogen intent build <slug>
 ```
 
+### Recheck unavailable
+
+```
+intent/recheck_unavailable: contract_review is unavailable for model-free recheck; retained findings are not a new verdict
+```
+
+`kogen intent recheck <slug> contract_review` prints this with exit status 3 for the gate `contract_review`. A retained finding is listed below the first line with its scenario and evidence. No model request is made.
+
+The next command is `kogen intent shape <slug> --revise`: revise the Intent and shape again rather than rechecking. The gate `wrong_implementation`, which is the default, is the one that can be rechecked without a model.
+
 ### Inspect outside a project
 
 `kogen intent inspect <id>` outside a Kogen project answers with one JSON line whose `error.detail` names the folder that was looked at. Run `kogen init` in the project folder, or pass `--project` with its path.
