@@ -44,8 +44,8 @@ from_api() {
   [ -n "$version" ] || why2=$(why "$api" "$rc" "$status")
 }
 if [ -z "$from" ] && [ -z "$version" ]; then
-  latest=https://github.com/KogenAI/kogen/releases/latest
-  api=https://api.github.com/repos/KogenAI/kogen/releases/latest
+  latest=https://github.com/KogenWorks/kogen/releases/latest
+  api=https://api.github.com/repos/KogenWorks/kogen/releases/latest
   why1=""; why2=""
   from_redirect
   [ -n "$version" ] || from_api
@@ -53,7 +53,7 @@ if [ -z "$from" ] && [ -z "$version" ]; then
     echo "install-kogen: could not find the latest release"
     echo "$why1"
     echo "$why2"
-    echo "install-kogen: to install a chosen release instead, pass its tag from https://github.com/KogenAI/kogen/releases with --version, for example: curl -fsSL https://github.com/KogenAI/kogen/releases/latest/download/install-kogen.sh | sh -s -- --version <tag>"
+    echo "install-kogen: to install a chosen release instead, pass its tag from https://github.com/KogenWorks/kogen/releases with --version, for example: curl -fsSL https://github.com/KogenWorks/kogen/releases/latest/download/install-kogen.sh | sh -s -- --version <tag>"
     exit 1
   fi
 fi
@@ -61,7 +61,7 @@ archive="kogen-$version-$platform.tar.gz"
 if [ -n "$from" ]; then
   cp "$from/$archive" "$from/SHA256SUMS" "$tmp/"
 else
-  base="https://github.com/KogenAI/kogen/releases/download/$version"
+  base="https://github.com/KogenWorks/kogen/releases/download/$version"
   curl -fsSL -o "$tmp/$archive" "$base/$archive"
   curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 fi
