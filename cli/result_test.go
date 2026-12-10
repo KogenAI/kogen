@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,5 +76,74 @@ func TestIntentStageResultFiles(t *testing.T) {
 	r = readStageResult(t, c, "shape")
 	if shape.Exit != 2 || r["outcome"] != "refused" || r["code"] != "intent/request_unavailable" {
 		t.Errorf("shape refusal result = %v (exit %d)", r, shape.Exit)
+	}
+}
+
+func TestIntentBuildResultAttempt(t *testing.T) {
+	const id = "1a2b3c4d"
+	const commit = "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a"
+	for _, tc := range []struct {
+		name, line, outcome string
+		exit                int
+		commit              bool
+	}{
+		{"landed", "landed " + approveSlug + " 7a7a7a7a (Build " + id + ")", "ok", 0, true},
+		{"already present", "already present " + approveSlug + " at HEAD " + commit + " (Build " + id + ")", "ok", 0, true},
+		{"failed", "failed " + approveSlug + ": no_progress (Build " + id + ")", "failed", 1, false},
+		{"stopped", "stopped " + approveSlug + ": interrupted (Build " + id + ")", "stopped", 130, false},
+		{"no attempt", "", "failed", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			writeRun := func(run, value string) {
+				t.Helper()
+				dir := filepath.Join(project, ".kogen", "local", "runs", run)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "result.json"), []byte(`{"commit":"`+value+`"}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code := withResult(&invocation{command: "build", slug: approveSlug}, project, func() int {
+				if tc.line != "" {
+					value := ""
+					if tc.commit {
+						value = commit
+					}
+					writeRun(id, value)
+				}
+				writeRun("9c0d1e2f", strings.Repeat("3d", 20))
+				// Split writes and an unterminated final line use the same output path as Build.
+				out := seenWriter{io.Discard}
+				mid := len(tc.line) / 2
+				out.Write([]byte(tc.line[:mid]))
+				out.Write([]byte(tc.line[mid:]))
+				return tc.exit
+			})
+			r := readStageResult(t, &approveCLI{Root: project}, "build")
+			if code != tc.exit || r["exit"] != float64(tc.exit) || r["outcome"] != tc.outcome {
+				t.Fatalf("exit %d, result %v", code, r)
+			}
+			if tc.line == "" {
+				if _, ok := r["build_id"]; ok {
+					t.Errorf("no attempt reported, result %v", r)
+				}
+			} else if r["build_id"] != id {
+				t.Errorf("wrong attempt: %v", r)
+			}
+			if tc.commit {
+				if r["commit"] != commit {
+					t.Errorf("wrong commit: %v", r)
+				}
+			} else if _, ok := r["commit"]; ok {
+				t.Errorf("unexpected commit: %v", r)
+			}
+			if tc.outcome == "failed" || tc.outcome == "stopped" {
+				if tc.line != "" && r["line"] != tc.line {
+					t.Errorf("diagnostic changed: %v", r)
+				}
+			}
+		})
 	}
 }

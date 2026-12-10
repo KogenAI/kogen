@@ -34,6 +34,7 @@ type stageResult struct {
 }
 
 var cardLineRe = regexp.MustCompile(`^SHA-256: ([0-9a-f]{64})$`)
+var buildLineRe = regexp.MustCompile(`^(?:landed|already present|failed|stopped) .+ \(Build ([0-9a-f]{8})\)$`)
 
 // stageSeen is what the running command printed or returned, kept by the one place each of
 // them already passes through: the session's stdout and exitForPrefix.
@@ -42,6 +43,7 @@ var stageSeen struct {
 	partial          string
 	next, card, last string
 	stopped          string // the last `failed ...` or `stopped ...` line of a Build
+	buildID          string
 }
 
 // seenWriter passes the session's output through and notes the lines the result needs.
@@ -67,18 +69,12 @@ func noteLine(l string) {
 	if m := cardLineRe.FindStringSubmatch(l); m != nil {
 		stageSeen.card = m[1]
 	}
+	if m := buildLineRe.FindStringSubmatch(l); m != nil {
+		stageSeen.buildID = m[1]
+	}
 	if strings.HasPrefix(l, "failed ") || strings.HasPrefix(l, "stopped ") {
 		stageSeen.stopped = l
 	}
-}
-
-func runDirs(project string) map[string]bool {
-	found := map[string]bool{}
-	dirs, _ := filepath.Glob(filepath.Join(project, ".kogen", "local", "runs", "*"))
-	for _, d := range dirs {
-		found[filepath.Base(d)] = true
-	}
-	return found
 }
 
 // withResult runs one Intent command and writes its stage result. Commands that are not
@@ -88,8 +84,8 @@ func withResult(inv *invocation, project string, command func() int) int {
 	if (stage != "shape" && stage != "approve" && stage != "build") || !slugRe.MatchString(inv.slug) {
 		return command()
 	}
-	before, began := runDirs(project), time.Now()
-	stageSeen.err, stageSeen.partial, stageSeen.next, stageSeen.card, stageSeen.last, stageSeen.stopped = nil, "", "", "", "", ""
+	began := time.Now()
+	stageSeen.err, stageSeen.partial, stageSeen.next, stageSeen.card, stageSeen.last, stageSeen.stopped, stageSeen.buildID = nil, "", "", "", "", "", ""
 	code := command()
 	noteLine(stageSeen.partial)
 	r := stageResult{Schema: 1, Stage: stage, Slug: inv.slug, Exit: code, Next: stageSeen.next, CardSHA256: stageSeen.card,
@@ -126,15 +122,15 @@ func withResult(inv *invocation, project string, command func() int) int {
 	if inv.hash != "" && stage == "approve" {
 		r.CardSHA256 = inv.hash
 	}
-	for id := range runDirs(project) {
-		if !before[id] {
-			r.BuildID = id
-		}
+	if stage == "build" {
+		r.BuildID = stageSeen.buildID
 	}
-	if raw, err := os.ReadFile(filepath.Join(project, ".kogen", "local", "runs", r.BuildID, "result.json")); err == nil && r.BuildID != "" {
-		var m struct{ Commit string }
-		if json.Unmarshal(raw, &m) == nil {
-			r.Commit = m.Commit
+	if r.BuildID != "" {
+		if raw, err := os.ReadFile(filepath.Join(project, ".kogen", "local", "runs", r.BuildID, "result.json")); err == nil {
+			var m struct{ Commit string }
+			if json.Unmarshal(raw, &m) == nil {
+				r.Commit = m.Commit
+			}
 		}
 	}
 	writeResult(project, r)
