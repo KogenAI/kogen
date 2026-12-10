@@ -364,6 +364,7 @@ func prepare(inv *invocation, root string) int {
 		return exitFor(sys.Fail("environment", "cwd_unavailable", err.Error(), 3))
 	}
 	job := engineJob{inv: inv, root: root}
+	originalSlug := inv.slug
 	if inv.context != nil {
 		job.diagnostic, err = readDiagnostic(cwd, *inv.context)
 		if err != nil {
@@ -372,8 +373,11 @@ func prepare(inv *invocation, root string) int {
 	}
 	switch inv.command {
 	case "shape", "approve", "recheck", "build", "resume", "resume-corrected", "recover":
-		if inv.command != "resume" && inv.command != "resume-corrected" && inv.command != "recover" && (!slugRe.MatchString(inv.slug) || len(inv.slug) < 3 || len(inv.slug) > 48) {
-			return exitFor(sys.Fail("intent", "invalid_slug", "Slug must be 3 to 48 characters and use lowercase letters, digits and dashes.", 2))
+		usesSlug := inv.command != "resume" && inv.command != "resume-corrected" && inv.command != "recover"
+		if usesSlug {
+			if err := validateSlug(inv.slug); err != nil {
+				return exitFor(err)
+			}
 		}
 		job.project = cwd
 		if inv.project != "" {
@@ -381,6 +385,16 @@ func prepare(inv *invocation, root string) int {
 			if st, err := os.Stat(job.project); err != nil || !st.IsDir() {
 				return exitFor(sys.Fail("environment", "project_unavailable", job.project, 3))
 			}
+		}
+		if usesSlug {
+			settled, err := settleSlug(job.project, inv.slug)
+			if err != nil {
+				return exitFor(err)
+			}
+			if settled != inv.slug {
+				fmt.Printf("slug %s: using %s\n", inv.slug, settled)
+			}
+			inv.slug = settled
 		}
 		if inv.command == "recover" {
 			job.output = absFrom(cwd, inv.output)
@@ -401,7 +415,17 @@ func prepare(inv *invocation, root string) int {
 			return exitFor(err)
 		}
 	}
-	return runEngine(job)
+	code := runEngine(job)
+	if inv.command == "shape" && code == 0 && originalSlug != inv.slug {
+		name := filepath.Join(job.project, "features", "steps", ".kogen-slug-identities", inv.slug)
+		if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
+			return exitFor(err)
+		}
+		if err := os.WriteFile(name, []byte(originalSlug), 0644); err != nil {
+			return exitFor(err)
+		}
+	}
+	return code
 }
 
 func absFrom(cwd, p string) string {

@@ -1,0 +1,11 @@
+{
+  "None": false,
+  "Path": ".kogen/models/kogen-derive-valid-slug-instead-of-refusing/model.qnt",
+  "Invariants": [
+    "Unique",
+    "ContinuationIdentity"
+  ],
+  "Seed": "17",
+  "Samples": "100",
+  "Steps": "20"
+}

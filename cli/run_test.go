@@ -49,7 +49,7 @@ func TestRunRefusesBeforeAnythingStarts(t *testing.T) {
 		code int
 		line string
 	}{
-		{[]string{"intent", "shape", "ab", "-"}, 2, "intent/invalid_slug: Slug must be 3 to 48 characters and use lowercase letters, digits and dashes.\n"},
+		{[]string{"intent", "shape", "ab", "-"}, 2, "intent/invalid_slug: Invalid slug: minimum length is 3 characters. Suggestion: abx (not accepted automatically).\n"},
 		{[]string{"intent", "shape", "is-even", "-", "--project", filepath.Join(dir, "absent")}, 3, "environment/project_unavailable: " + filepath.Join(dir, "absent") + "\n"},
 		{[]string{"intent", "shape", "is-even", filepath.Join(dir, "request.md")}, 2, "intent/request_unavailable: " + filepath.Join(dir, "request.md") + ": not found\n"},
 		{[]string{"intent", "build", "is-even", "--context", "absent.txt"}, 2, "intent/context_unavailable: " + filepath.Join(dir, "absent.txt") + ": not found\n"},

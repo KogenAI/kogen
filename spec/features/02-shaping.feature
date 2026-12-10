@@ -194,7 +194,7 @@ Feature: Shaping
       | command                               | stdin | line                                                                      |
       | kogen intent shape is-even -          |       | intent/request_unavailable: stdin: empty                                  |
       | kogen intent shape is-even missing.md | x     | intent/request_unavailable: {abs:missing.md}: not found                   |
-      | kogen intent shape Is_Even -          | x     | intent/invalid_slug: Slug must be 3 to 48 characters and use lowercase letters, digits and dashes. |
+      | kogen intent shape Is_Even -          | x     | intent/invalid_slug: Invalid slug: uppercase 'I' at position 1; invalid character '_' at position 3; uppercase 'E' at position 4. Suggestion: is-even (not accepted automatically). |
 
   @SHP-1
   Scenario: An untracked request file inside the project is called out
