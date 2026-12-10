@@ -65,7 +65,11 @@ func runEngine(job engineJob) int {
 		// The Build's commands run with one fixed noninteractive default (docs/configuration.md).
 		s.Env = noninteractiveBuildEnv(s.Env)
 		before := runResults(job.project)
-		defer func() { stampClaudeCode(job.project, before) }()
+		defer func() {
+			if err := stampClaudeCode(job.project, before); err != nil {
+				fmt.Fprintf(os.Stderr, "kogen: %v\n", err)
+			}
+		}()
 	}
 	switch inv.command {
 	case "init":
