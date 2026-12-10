@@ -1,50 +1,70 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
+	"sync"
 
+	"github.com/KogenAI/kogen-coordinator/project"
 	"github.com/KogenAI/kogen-executor/core"
+	"github.com/KogenAI/kogen-executor/executor"
 	"kogen/internal/claudecode"
 )
 
-// runResults is the result.json of every run of a project, by path, with its modification time.
-func runResults(project string) map[string]time.Time {
-	found := map[string]time.Time{}
-	paths, _ := filepath.Glob(filepath.Join(project, ".kogen", "local", "runs", "*", "result.json"))
-	for _, p := range paths {
-		if st, err := os.Stat(p); err == nil {
-			found[p] = st.ModTime()
-		}
-	}
-	return found
+// claudeCodeReceipts belongs to one engine invocation. Start events contain the
+// identity already captured by the adapter, not a later runtime selection.
+type claudeCodeReceipts struct {
+	mu    sync.Mutex
+	byRun map[string]claudeCodeReceipt
 }
 
-// stampClaudeCode adds the Claude Code receipt to the result.json of every Build attempt this
-// process wrote or changed since before was taken: claude_code_version (the first field of the
-// `--version` answer of the executable that ran the attempt's builder, read when that role
-// started) and claude_code_source (`pinned` for the compiled pin, `updated` for a version the
-// active file selected). A Build whose builder is not Claude Code has no receipt.
-func stampClaudeCode(project string, before map[string]time.Time) error {
-	var builder *claudecode.RuntimeUse
-	for _, use := range claudecode.Uses() {
-		if use.Role == "build" {
-			use := use
-			builder = &use
-			break
+type claudeCodeReceipt struct {
+	version string
+	source  string
+}
+
+func (r *claudeCodeReceipts) external(role project.Role) (executor.Executor, error) {
+	e, err := externalExecutor(role)
+	if err != nil {
+		return nil, err
+	}
+	return receiptExecutor{Executor: e, receipts: r}, nil
+}
+
+type receiptExecutor struct {
+	executor.Executor
+	receipts *claudeCodeReceipts
+}
+
+func (e receiptExecutor) Start(ctx context.Context, task executor.Task, emit executor.Sink) (executor.Session, error) {
+	return e.Executor.Start(ctx, task, func(event map[string]any) {
+		if task.Role == executor.RoleBuild && event["event"] == "executor_started" {
+			version, _ := event["claude_code_version"].(string)
+			source, _ := event["claude_code_source"].(string)
+			e.receipts.mu.Lock()
+			if e.receipts.byRun == nil {
+				e.receipts.byRun = make(map[string]claudeCodeReceipt)
+			}
+			e.receipts.byRun[task.RunID] = claudeCodeReceipt{version: claudecode.FirstField(version), source: source}
+			e.receipts.mu.Unlock()
 		}
-	}
-	if builder == nil {
-		return nil
-	}
+		if emit != nil {
+			emit(event)
+		}
+	})
+}
+
+// stamp adds receipts only to attempts whose builders this invocation started.
+// A foreign result is never selected by its creation or modification time.
+func (r *claudeCodeReceipts) stamp(project string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var failures []error
-	for p, at := range runResults(project) {
-		if was, ok := before[p]; ok && was.Equal(at) {
-			continue
-		}
+	for id, builder := range r.byRun {
+		p := filepath.Join(project, ".kogen", "local", "runs", id, "result.json")
 		data, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -53,8 +73,8 @@ func stampClaudeCode(project string, before map[string]time.Time) error {
 		if core.DecodeJSON(data, &result) != nil || result == nil {
 			continue
 		}
-		result["claude_code_version"] = builder.Version
-		result["claude_code_source"] = builder.Source
+		result["claude_code_version"] = builder.version
+		result["claude_code_source"] = builder.source
 		out, err := core.EncodeJSON(result)
 		if err != nil {
 			continue

@@ -61,12 +61,12 @@ func runEngine(job engineJob) int {
 	client := provider.NewClient(versionLine(job.root))
 	var code int
 	var err error
+	var receipts claudeCodeReceipts
 	if inv.command == "build" || inv.command == "resume" || inv.command == "resume-corrected" {
 		// The Build's commands run with one fixed noninteractive default (docs/configuration.md).
 		s.Env = noninteractiveBuildEnv(s.Env)
-		before := runResults(job.project)
 		defer func() {
-			if err := stampClaudeCode(job.project, before); err != nil {
+			if err := receipts.stamp(job.project); err != nil {
 				fmt.Fprintf(os.Stderr, "kogen: %v\n", err)
 			}
 		}()
@@ -86,15 +86,15 @@ func runEngine(job engineJob) int {
 		code, err = shape.Approve(s.Context(), s, shape.ApproveInput{Project: job.project, Slug: inv.slug,
 			Hash: inv.hash, By: inv.by, Tools: tools})
 	case "build":
-		code, err = build.Build(s.Context(), s, build.Input{Deps: build.Deps{Client: client, Tools: tools, External: externalExecutor},
+		code, err = build.Build(s.Context(), s, build.Input{Deps: build.Deps{Client: client, Tools: tools, External: receipts.external},
 			Project: job.project, Slug: inv.slug, Context: job.diagnostic})
 	case "resume":
-		code, err = build.Resume(s.Context(), s, build.ResumeInput{Deps: build.Deps{Client: client, Tools: tools, External: externalExecutor},
+		code, err = build.Resume(s.Context(), s, build.ResumeInput{Deps: build.Deps{Client: client, Tools: tools, External: receipts.external},
 			Project: job.project, ID: inv.slug})
 	case "recover":
 		code, err = build.Recover(s.Context(), s, build.RecoverInput{Project: job.project, ID: inv.slug, Output: job.output})
 	case "resume-corrected":
-		in := build.ResumeInput{Deps: build.Deps{Client: client, Tools: tools, External: externalExecutor},
+		in := build.ResumeInput{Deps: build.Deps{Client: client, Tools: tools, External: receipts.external},
 			Project: job.project, ID: inv.slug}
 		var plan build.CorrectionPlan
 		plan, err = in.PrepareCorrection(s.Context(), s)

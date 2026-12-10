@@ -1,0 +1,50 @@
+{
+  "correct": {
+    "files": {
+      "cli/receipt.go": {
+        "patch": "--- a/cli/receipt.go\n+++ b/cli/receipt.go\n@@ -5,46 +5,19 @@\n \t\"fmt\"\n \t\"os\"\n \t\"path/filepath\"\n-\t\"time\"\n \n \t\"github.com/KogenAI/kogen-executor/core\"\n \t\"kogen/internal/claudecode\"\n )\n \n-// runResults is the result.json of every run of a project, by path, with its modification time.\n-func runResults(project string) map[string]time.Time {\n-\tfound := map[string]time.Time{}\n-\tpaths, _ := filepath.Glob(filepath.Join(project, \".kogen\", \"local\", \"runs\", \"*\", \"result.json\"))\n-\tfor _, p := range paths {\n-\t\tif st, err := os.Stat(p); err == nil {\n-\t\t\tfound[p] = st.ModTime()\n-\t\t}\n-\t}\n-\treturn found\n-}\n-\n-// stampClaudeCode adds the Claude Code receipt to the result.json of every Build attempt this\n-// process wrote or changed since before was taken: claude_code_version (the first field of the\n-// `--version` answer of the executable that ran the attempt's builder, read when that role\n-// started) and claude_code_source (`pinned` for the compiled pin, `updated` for a version the\n-// active file selected). A Build whose builder is not Claude Code has no receipt.\n-func stampClaudeCode(project string, before map[string]time.Time) error {\n-\tvar builder *claudecode.RuntimeUse\n-\tfor _, use := range claudecode.Uses() {\n-\t\tif use.Role == \"build\" {\n-\t\t\tuse := use\n-\t\t\tbuilder = &use\n-\t\t\tbreak\n-\t\t}\n-\t}\n-\tif builder == nil {\n-\t\treturn nil\n-\t}\n+// stampClaudeCode publishes only the result owned by each builder start captured in this process.\n+func stampClaudeCode() error {\n \tvar failures []error\n-\tfor p, at := range runResults(project) {\n-\t\tif was, ok := before[p]; ok && was.Equal(at) {\n+\tfor _, builder := range claudecode.Uses() {\n+\t\tif builder.Role != \"build\" || builder.ResultPath == \"\" {\n \t\t\tcontinue\n \t\t}\n+\t\tp := builder.ResultPath\n \t\tdata, err := os.ReadFile(p)\n \t\tif err != nil {\n \t\t\tcontinue\n"
+      },
+      "cli/engine.go": {
+        "patch": "--- a/cli/engine.go\n+++ b/cli/engine.go\n@@ -64,9 +64,8 @@\n \tif inv.command == \"build\" || inv.command == \"resume\" || inv.command == \"resume-corrected\" {\n \t\t// The Build's commands run with one fixed noninteractive default (docs/configuration.md).\n \t\ts.Env = noninteractiveBuildEnv(s.Env)\n-\t\tbefore := runResults(job.project)\n \t\tdefer func() {\n-\t\t\tif err := stampClaudeCode(job.project, before); err != nil {\n+\t\t\tif err := stampClaudeCode(); err != nil {\n \t\t\t\tfmt.Fprintf(os.Stderr, \"kogen: %v\\n\", err)\n \t\t\t}\n \t\t}()\n"
+      },
+      "cli/internal/claudecode/update.go": {
+        "patch": "--- a/cli/internal/claudecode/update.go\n+++ b/cli/internal/claudecode/update.go\n@@ -156,10 +156,12 @@\n \n // RuntimeUse is what one role start ran.\n type RuntimeUse struct {\n-\tRole    string\n-\tVersion string // the first field of the runtime's own `--version` answer\n-\tSource  string // SourcePinned or SourceUpdated\n-\tPath    string\n+\tResultPath string // exact attempt result belonging to this start; empty for non-build roles\n+\tRunID      string\n+\tRole       string\n+\tVersion    string // the first field of the runtime's own `--version` answer\n+\tSource     string // SourcePinned or SourceUpdated\n+\tPath       string\n }\n \n var (\n@@ -172,6 +174,17 @@\n \tusesMu.Lock()\n \tdefer usesMu.Unlock()\n \tuses = append(uses, RuntimeUse{Role: role, Version: FirstField(answer), Source: rt.source(), Path: rt.path})\n+}\n+\n+// noteAttemptStarted binds the captured runtime to the task's own attempt directory.\n+func noteAttemptStarted(role, answer string, rt runtimeRef, runID, dir string) {\n+\tusesMu.Lock()\n+\tdefer usesMu.Unlock()\n+\tuse := RuntimeUse{Role: role, Version: FirstField(answer), Source: rt.source(), Path: rt.path, RunID: runID}\n+\tif role == \"build\" && runID != \"\" && dir != \"\" {\n+\t\tuse.ResultPath = filepath.Join(filepath.Dir(dir), \"result.json\")\n+\t}\n+\tuses = append(uses, use)\n }\n \n // Uses are the role starts of this process, in order.\n"
+      },
+      "cli/internal/claudecode/claudecode.go": {
+        "patch": "--- a/cli/internal/claudecode/claudecode.go\n+++ b/cli/internal/claudecode/claudecode.go\n@@ -412,7 +412,7 @@\n \tif !rt.reports(version) {\n \t\treturn nil, unavailable(NotPinnedMessage(bin, version, rt.version) + \"; remove \" + rt.dir + \" to reinstall it\")\n \t}\n-\tnoteStarted(t.Role, version, rt)\n+\tnoteAttemptStarted(t.Role, version, rt, t.RunID, t.Dir)\n \tenv := a.childEnv(t.Home, a.opts.Token)\n \tif t.Role == executor.RoleShape {\n \t\tenv = shapeEnv(env)\n"
+      }
+    }
+  },
+  "wrong": [
+    {
+      "name": "use another builder version",
+      "scenario": "Two builders run with interleaved lifetimes",
+      "step": "Then attribute-claude-code-receipts-to-their-builder: each attempt contains its own start identity",
+      "files": {
+        "cli/receipt.go": {
+          "patch": "--- a/cli/receipt.go\n+++ b/cli/receipt.go\n@@ -26,7 +26,7 @@\n \t\tif core.DecodeJSON(data, &result) != nil || result == nil {\n \t\t\tcontinue\n \t\t}\n-\t\tresult[\"claude_code_version\"] = builder.Version\n+\t\tresult[\"claude_code_version\"] = \"2.1.319\"\n \t\tresult[\"claude_code_source\"] = builder.Source\n \t\tout, err := core.EncodeJSON(result)\n \t\tif err != nil {\n"
+        }
+      }
+    },
+    {
+      "name": "use another builder source",
+      "scenario": "Two builders run with interleaved lifetimes",
+      "step": "Then attribute-claude-code-receipts-to-their-builder: each attempt contains its own start identity",
+      "files": {
+        "cli/receipt.go": {
+          "patch": "--- a/cli/receipt.go\n+++ b/cli/receipt.go\n@@ -27,7 +27,7 @@\n \t\t\tcontinue\n \t\t}\n \t\tresult[\"claude_code_version\"] = builder.Version\n-\t\tresult[\"claude_code_source\"] = builder.Source\n+\t\tresult[\"claude_code_source\"] = \"updated\"\n \t\tout, err := core.EncodeJSON(result)\n \t\tif err != nil {\n \t\t\tcontinue\n"
+        }
+      }
+    },
+    {
+      "name": "rewrite another builder result",
+      "scenario": "A result file changes during an invocation but was written by a builder other than the one being stamped",
+      "step": "Then attribute-claude-code-receipts-to-their-builder: the foreign result retains its own builder identity",
+      "files": {
+        "cli/receipt.go": {
+          "patch": "--- a/cli/receipt.go\n+++ b/cli/receipt.go\n@@ -17,23 +17,25 @@\n \t\tif builder.Role != \"build\" || builder.ResultPath == \"\" {\n \t\t\tcontinue\n \t\t}\n-\t\tp := builder.ResultPath\n-\t\tdata, err := os.ReadFile(p)\n-\t\tif err != nil {\n-\t\t\tcontinue\n-\t\t}\n-\t\tvar result map[string]any\n-\t\tif core.DecodeJSON(data, &result) != nil || result == nil {\n-\t\t\tcontinue\n-\t\t}\n-\t\tresult[\"claude_code_version\"] = builder.Version\n-\t\tresult[\"claude_code_source\"] = builder.Source\n-\t\tout, err := core.EncodeJSON(result)\n-\t\tif err != nil {\n-\t\t\tcontinue\n-\t\t}\n-\t\tif err := publishClaudeCodeReceipt(p, append(out, '\\n')); err != nil {\n-\t\t\tfailures = append(failures, fmt.Errorf(\"write receipt %s: %w\", p, err))\n+\t\ttargets, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(builder.ResultPath)), \"*\", \"result.json\"))\n+\t\tfor _, p := range targets {\n+\t\t\tdata, err := os.ReadFile(p)\n+\t\t\tif err != nil {\n+\t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tvar result map[string]any\n+\t\t\tif core.DecodeJSON(data, &result) != nil || result == nil {\n+\t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tresult[\"claude_code_version\"] = builder.Version\n+\t\t\tresult[\"claude_code_source\"] = builder.Source\n+\t\t\tout, err := core.EncodeJSON(result)\n+\t\t\tif err != nil {\n+\t\t\t\tcontinue\n+\t\t\t}\n+\t\t\tif err := publishClaudeCodeReceipt(p, append(out, '\\n')); err != nil {\n+\t\t\t\tfailures = append(failures, fmt.Errorf(\"write receipt %s: %w\", p, err))\n+\t\t\t}\n \t\t}\n \t}\n \treturn errors.Join(failures...)\n"
+        }
+      }
+    }
+  ]
+}
