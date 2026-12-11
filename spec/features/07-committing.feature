@@ -26,7 +26,7 @@ Feature: Committing
         checks, before the Build → after (verification pass 1):
           1. test: passed → passed
         review: approved, 1 note(s)
-        note: calc.py:12: the docstring could name TypeError
+        note: calc.py:4: the docstring could name TypeError
         repairs: 0 · tokens: {n} · time: {dur}
       """
     And HEAD has 1 new commit

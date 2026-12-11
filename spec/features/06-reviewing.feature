@@ -87,7 +87,7 @@ Feature: Reviewing
     Given the fake ChatGPT server plays script "build-correct-first-try"
     When the caller runs "kogen intent build is-even"
     Then stdout contains "  review: approved, 1 note(s)"
-    And stdout contains "  note: calc.py:12: the docstring could name TypeError"
+    And stdout contains "  note: calc.py:4: the docstring could name TypeError"
     And the file ".kogen/local/runs/{build_id}/review-1.json" contains "approve"
 
   @REV-6 @VER-8 @model:build

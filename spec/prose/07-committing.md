@@ -23,7 +23,7 @@ landed is-even {sha8} (Build {id8})
   checks, before the Build → after (verification pass 1):
     1. test: passed → passed
   review: approved, 1 note(s)
-  note: calc.py:12: the docstring could name TypeError
+  note: calc.py:4: the docstring could name TypeError
   repairs: {n} · tokens: {n} · time: {dur}
 ```
 

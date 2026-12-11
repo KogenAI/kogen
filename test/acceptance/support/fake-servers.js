@@ -720,7 +720,7 @@ class FakeServers {
 
   reviewResponse(name, ordinal, record) {
     const submit = (verdict, findings, id) => functionCall('submit_review', { verdict, findings }, id);
-    const approve = (id = `review_approve_${ordinal}`) => submit('approve', [{ path: 'calc.py', line: 12, severity: 'note', message: 'the docstring could name TypeError' }], id);
+    const approve = (id = `review_approve_${ordinal}`) => submit('approve', [{ path: 'calc.py', line: 4, severity: 'note', message: 'the docstring could name TypeError' }], id);
     const output = id => (record.body.input || []).some(item => item.type === 'function_call_output' && item.call_id === `call_${id}`);
     if (name.startsWith('build-large-review-evidence') || name === 'build-local-windows') {
       const catalog = record.text.split('\n').map(safeJson).find(value => Array.isArray(value.parts) && value.candidate_tree);
