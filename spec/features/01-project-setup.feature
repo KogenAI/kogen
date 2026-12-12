@@ -54,7 +54,7 @@ Feature: Project setup
       Setup: mix deps.get
       Fix: mix format
       Checks: format, test
-      Protect: .formatter.exs
+      Protect: .formatter.exs; test/test_helper.exs
       Left out: compile (mix compile --warnings-as-errors) failed with status 1
       Acceptance: Cucumber bridge added in features/steps
       Commit: {sha8} Add Kogen configuration
@@ -68,6 +68,7 @@ Feature: Project setup
     And the file ".kogen/project.yaml" contains "      run: 'mix format --check-formatted'"
     And the file ".kogen/project.yaml" contains "    - 'mix format'"
     And the file ".kogen/project.yaml" contains "  - '.formatter.exs'"
+    And the file ".kogen/project.yaml" contains "  - 'test/test_helper.exs'"
     And the path "lib/ex_app.ex" has uncommitted changes
     And request 1 contains the text of the file "mix.exs"
 
