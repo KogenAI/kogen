@@ -24,7 +24,7 @@ func strandEdits(f *fakeProvider) handler {
 
 // strandFile is the strand candidate: twice bigFile(), so that its source, delivered once, still
 // exceeds the reviewer's input window and is pinned in parts.
-func strandFile() string { return strings.Repeat(bigFile(), 2) }
+func strandFile() string { return strings.Repeat(bigFile(), 6) }
 
 // strandRepaired is app.txt after review 1's retained repair.
 func strandRepaired() string { return strandFile() + "reviewer edit\n" }

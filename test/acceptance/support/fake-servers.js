@@ -485,7 +485,7 @@ class FakeServers {
     if (name === 'shape-asks-one-empty-final' && record.kind === 'shape') return this.shapeResponse('shape-asks-one', ordinal, record);
     if (name === 'stream-cut-then-ok' && this.requests.length === 1) return { cut: true };
 
-    if (name === 'build-local-windows' && ['build', 'review'].includes(record.kind) && ordinal <= 5) {
+    if (name === 'build-local-windows' && ['build', 'review'].includes(record.kind) && ordinal <= (record.kind === "review" ? 14 : 5)) {
       // Each response stays under the loop's 131072-byte visible-output bound, counting the argument JSON.
       return { items: [message(`UNFINISHED: ${record.kind} preserve current candidate and exact checks`),
         functionCall('write_file', { path: '.kogen/local/window-fixture', content: 'x'.repeat(130000) }, `window_${record.kind}_${ordinal}`)] };
@@ -638,7 +638,7 @@ class FakeServers {
     const finish = () => functionCall('finish', { summary: 'Implementation complete.' }, `finish_${name}_${ordinal}`);
     const calls = list => ({ items: [...writeFiles(list), finish()] });
     if (name.startsWith('build-large-review-evidence') && ordinal <= 2) {
-      const command = `${ordinal === 1 ? "rm -- ':(glob)*' && " : ''}{ printf 'source-${ordinal}-sentinel\\n'; i=0; while [ "$i" -lt 24000 ]; do printf 'literal Δ🙂\\r\\n'; i=$((i + 1)); done; } > large-source-${ordinal}.txt`;
+      const command = `${ordinal === 1 ? "rm -- ':(glob)*' && " : ''}{ printf 'source-${ordinal}-sentinel\\n'; i=0; while [ "$i" -lt 60000 ]; do printf 'literal Δ🙂\\r\\n'; i=$((i + 1)); done; } > large-source-${ordinal}.txt`;
       return { items: [functionCall('shell', { command }, `large_source_${ordinal}`)] };
     }
     if (name === 'build-reports-blocker') {

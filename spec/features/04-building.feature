@@ -40,11 +40,11 @@ Feature: Building
     And stderr contains "ceiling 524288; reserve 131072"
     And request 5 contains the text of the file ".kogen/intents/is-even/intent.md"
     And request 5 contains "Local working-window reset"
-    And the review request 5 contains "Local working-window reset"
-    And the review request 5 contains "Source provenance: unavailable (legacy)"
-    And the review request 5 contains "# Pinned complete candidate source evidence"
-    And the review request 5 contains "review_delivery"
-    And the review request 6 contains "review_source"
+    And the review request 14 contains "Local working-window reset"
+    And the review request 14 contains "Source provenance: unavailable (legacy)"
+    And the review request 14 contains "# Pinned complete candidate source evidence"
+    And the review request 14 contains "review_delivery"
+    And the review request 15 contains "review_source"
 
   @LOOP-7 @VER-12 @GIT-8 @model:build
   Scenario: A builder-reported protected contradiction stops without later mutations or gates

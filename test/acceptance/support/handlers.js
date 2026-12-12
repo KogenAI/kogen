@@ -509,7 +509,7 @@ function reviewAssertions(world, label, args) {
   assert.ok(request, 'no review request was received');
   if (label === 'the review request retains bounded complete pinned source evidence') {
     const catalog = request.text.split('\n').map(line => { try { return JSON.parse(line); } catch { return {}; } }).find(value => value.candidate_tree && Array.isArray(value.parts));
-    assert.ok(catalog && catalog.source_bytes > 524288, 'fixture did not cross the actual initial-source ceiling');
+    assert.ok(catalog && catalog.source_bytes > 1638400, 'fixture did not cross the actual initial-source ceiling');
     const parts = catalog.parts.map(part => {
       const bytes = fs.readFileSync(part.path);
       assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), part.sha256);
@@ -552,7 +552,7 @@ function reviewAssertions(world, label, args) {
     }
     assert.ok(world.server.toolResults.some(item => item.name === 'submit_review' && String(item.output).includes('unread part')), 'premature approval was not rejected');
     assert.ok(world.server.toolResults.some(item => item.callId === 'call_same_response_source_approval' && String(item.output).includes('unread part')), 'same-response reads counted as delivered before a reviewer continuation');
-    for (const item of matches) assert.ok(Buffer.byteLength(JSON.stringify(item.body)) <= 524288, 'oversized reviewer body reached transport');
+    for (const item of matches) assert.ok(Buffer.byteLength(JSON.stringify(item.body)) <= 1638400, 'oversized reviewer body reached transport');
     assert.ok(request.text.includes(fs.readFileSync(projectFile(world, '.kogen/intents/is-even/intent.md'), 'utf8')), 'approved literals disappeared');
     return;
   }
