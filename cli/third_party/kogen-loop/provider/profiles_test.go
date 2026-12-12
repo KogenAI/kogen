@@ -45,22 +45,38 @@ func TestExactProfileQualification(t *testing.T) {
 }
 
 func TestUsableFamilyBound(t *testing.T) {
-	t.Parallel()
 	ptr := func(n int) *int { return &n }
+	if got := RequestInputBytes(Role{Model: "unknown"}); got != 1638400 {
+		t.Fatalf("unknown model budget = %d", got)
+	}
+	for _, p := range Profiles().Profiles {
+		want := 868928
+		if p.Model == "gpt-6.1-sol" {
+			want = 918928
+		}
+		if got := RequestInputBytes(Role{Provider: p.Provider, Model: p.Model}); got != want {
+			t.Fatalf("%s budget = %d, want %d", p.ID, got, want)
+		}
+	}
+	original := profileJSON
+	t.Cleanup(func() { profileJSON = original })
 	for _, tc := range []struct {
 		name   string
 		limits Limits
 		want   int
 	}{
-		{"unknown", Limits{}, 524288},
+		{"unknown", Limits{}, 1638400},
+		{"profile budget", Limits{Bytes: 1200000}, 1200000},
+		{"profile above default", Limits{Bytes: 1800000}, 1800000},
 		{"input smaller", Limits{Input: ptr(100), Reserve: 131072}, 100},
 		{"context smaller", Limits{Context: ptr(131172)}, 100},
 		{"input minimum", Limits{Input: ptr(99), Context: ptr(131172), Reserve: 131072}, 99},
 		{"context minimum", Limits{Input: ptr(101), Context: ptr(131172), Reserve: 131072}, 100},
-		{"global minimum", Limits{Input: ptr(922000), Context: ptr(1050000), Reserve: 131072}, 524288},
+		{"default minimum", Limits{Input: ptr(2000000), Context: ptr(2200000)}, 1638400},
+		{"profile input bound", Limits{Bytes: 1200000, Input: ptr(922000)}, 922000},
+		{"profile context bound", Limits{Bytes: 1638400, Context: ptr(1000000)}, 868928},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			limit := UsableInputBytes(tc.limits)
 			if limit != tc.want {
 				t.Fatalf("%d != %d", limit, tc.want)
@@ -70,12 +86,15 @@ func TestUsableFamilyBound(t *testing.T) {
 					t.Fatalf("boundary %d, limit %d", n, limit)
 				}
 			}
+			var err error
+			profileJSON, err = json.Marshal(ProfileCatalog{Profiles: []Profile{{Provider: "fixture", Model: "fixture", Limits: tc.limits}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := RequestInputBytes(Role{Provider: "fixture", Model: "fixture"}); got != tc.want {
+				t.Fatalf("request budget = %d, want %d", got, tc.want)
+			}
 		})
-	}
-	for _, p := range Profiles().Profiles {
-		if RequestInputBytes(Role{Provider: p.Provider, Model: p.Model}) != 524288 {
-			t.Fatal(p.ID)
-		}
 	}
 }
 

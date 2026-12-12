@@ -183,7 +183,7 @@ func TestToolOverlapCompatibility(t *testing.T) {
 		if err != nil || strings.Contains(string(mod), "require") {
 			t.Errorf("go.mod must stay free of dependencies: %q %v", mod, err)
 		}
-		if provider.ResponseBudget != 30*time.Minute || provider.InputBudgetBytes != 524288 || len(tools.Cut(strings.Repeat("x", 20000))) > 16384 {
+		if provider.ResponseBudget != 30*time.Minute || provider.DefaultInputBudgetBytes != 1638400 || len(tools.Cut(strings.Repeat("x", 20000))) > 16384 {
 			t.Error("a limit changed")
 		}
 	})

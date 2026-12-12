@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	"github.com/KogenAI/kogen-loop/api"
 	"github.com/KogenAI/kogen-loop/internal/delivery"
 	"github.com/KogenAI/kogen-loop/provider"
-	"github.com/KogenAI/kogen-loop/sys"
 	"github.com/KogenAI/kogen-loop/tools"
 )
 
@@ -27,13 +27,13 @@ const CondensedHeader = "[Condensed earlier work: a summary of earlier steps of 
 // Requests and Usage are what was spent, and CondensedExchanges, KeptExchanges, BytesAfter and
 // SummaryBytes are 0 because nothing was condensed into the conversation.
 type Condensation struct {
-	Failed             bool // the condensation failed; Direct.Request returns its error
+	Failed             bool // the condensation failed; the original input is kept unless a provider error stops the request
 	Requests           int  // summarization requests sent
 	CondensedExchanges int  // older exchanges folded into the summary
 	KeptExchanges      int  // recent complete exchanges kept exact
 	BytesBefore        int  // complete rendered request before condensation
 	BytesAfter         int  // complete rendered request after condensation
-	Limit              int  // the effective input ceiling
+	Limit              int  // the effective input target
 	SummaryBytes       int  // size of the summary text now in the conversation
 	Usage              api.Usage
 }
@@ -276,7 +276,7 @@ func escapedLen(s string) int {
 	return len(data)
 }
 
-// condenser condenses one over-budget request.
+// condenser condenses one over-target request.
 type condenser struct {
 	d       *Direct
 	client  *provider.Client
@@ -300,12 +300,9 @@ func (c *condenser) fits(input []any) (tools.Measurement, error) {
 	return c.measure(c.r.Instructions, input, c.r.Tools, c.d.CacheID)
 }
 
-// refusal is the typed over-budget error of a request condensation cannot make fit.
-func (c *condenser) refusal(bytes int, why string) error {
-	return sys.Fail(api.ErrClassLoop, api.ErrContextBudget, fmt.Sprintf(
-		"%s: complete next request %d bytes exceeds %d; reserve %d tokens. Condensation could not reduce it: %s. The request was not sent and nothing was clipped.",
-		ownerLabel(c.r.Owner), bytes, c.limit, c.reserve, why), 1)
-}
+// errUnreduced ends condensation without replacing the original input. It is not a
+// provider failure, cancellation or spent request budget, all of which still stop the round.
+var errUnreduced = errors.New("condensation could not reduce the request to its target")
 
 func (c *condenser) capBytes() int { return c.limit / 4 }
 
@@ -339,20 +336,20 @@ func (c *condenser) measureSummary(prompt string) (tools.Measurement, error) {
 }
 
 // send makes one summarization request: the same provider, role, credentials and transport,
-// without tools, and only if the complete request fits.
+// without tools, and only if the complete request fits the target.
 func (c *condenser) send(ctx context.Context, prompt string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	if c.sent >= c.allowed {
-		return "", c.refusal(0, "the bound on summarization requests was reached")
+		return "", errUnreduced
 	}
 	m, err := c.measureSummary(prompt)
 	if err != nil {
 		return "", err
 	}
 	if !m.Fits {
-		return "", c.refusal(m.RenderedBytes, "a summarization request does not fit")
+		return "", errUnreduced
 	}
 	c.sent++
 	var obs provider.Observer
@@ -380,7 +377,7 @@ func (c *condenser) send(ctx context.Context, prompt string) (string, error) {
 	}
 	text := strings.TrimSpace(strings.Join(parts, "\n"))
 	if text == "" {
-		return "", c.refusal(m.RenderedBytes, "the summarization request returned no summary")
+		return "", errUnreduced
 	}
 	return text, nil
 }
@@ -422,7 +419,7 @@ func (c *condenser) chunk(summary string, rest []unit, first int) (text string, 
 		}
 		rendered = rendered[:len(rendered)-1]
 	}
-	return "", 0, c.refusal(base.RenderedBytes, "a single exchange does not fit a summarization request")
+	return "", 0, errUnreduced
 }
 
 // fold summarizes p.fold into the earlier summary, chunk by chunk. A summary above its cap is
@@ -456,14 +453,26 @@ func (c *condenser) merge(ctx context.Context, summary string) (string, error) {
 		return "", err
 	}
 	if len(next) >= len(summary) {
-		return "", c.refusal(0, "the summary could not be made shorter")
+		return "", errUnreduced
 	}
 	return next, nil
 }
 
-// condense makes r fit by folding older exchanges into a summary, keeping the task, the user's
-// messages and the recent exchanges exact. It returns the condensed input.
-func (c *condenser) condense(ctx context.Context, before tools.Measurement) ([]any, error) {
+// condense strives for the target by folding older exchanges into a summary, keeping the task,
+// the user's messages and recent exchanges exact. If it cannot meet the target it keeps the
+// original input; Direct still checks that input against the model context before sending.
+func (c *condenser) condense(ctx context.Context, before tools.Measurement) (input []any, err error) {
+	defer func() {
+		if err == errUnreduced {
+			if c.sent > 0 && c.d.Condensed != nil {
+				c.d.Condensed(Condensation{
+					Failed: true, Requests: c.sent, BytesBefore: before.RenderedBytes, Limit: c.limit,
+					Usage: SumUsage(c.usages...),
+				})
+			}
+			input, err = c.r.Input, nil
+		}
+	}()
 	hist := c.r.Input
 	units := split(hist, c.d.terminal)
 	work := countWork(units)
@@ -474,14 +483,14 @@ func (c *condenser) condense(ctx context.Context, before tools.Measurement) ([]a
 	// What must stay exact has to fit before anything is summarized or sent.
 	p0 := makePlan(units, 0)
 	if len(p0.fold) == 0 && p0.prior == "" {
-		return nil, c.refusal(before.RenderedBytes, "there is no older exchange to condense")
+		return nil, errUnreduced
 	}
 	floor, err := c.fits(assemble(plan{pinned: p0.pinned, tail: p0.tail}, ""))
 	if err != nil {
 		return nil, err
 	}
 	if !floor.Fits {
-		return nil, c.refusal(floor.RenderedBytes, "the instructions, definitions, user messages and newest exchange alone exceed the ceiling")
+		return nil, errUnreduced
 	}
 	// An exchange that cannot fit a summarization request on its own cannot be condensed.
 	for i, u := range p0.fold {
@@ -491,7 +500,7 @@ func (c *condenser) condense(ctx context.Context, before tools.Measurement) ([]a
 				return nil, err
 			}
 			if !m.Fits {
-				return nil, c.refusal(m.RenderedBytes, "a single exchange does not fit a summarization request")
+				return nil, errUnreduced
 			}
 		}
 	}
@@ -528,11 +537,7 @@ func (c *condenser) condense(ctx context.Context, before tools.Measurement) ([]a
 	// The older exchanges are consumed; only the summary itself can still shrink.
 	p := makePlan(split(hist, c.d.terminal), 0)
 	if p.prior == "" {
-		why := "there is no older exchange to condense"
-		if condensed > 0 {
-			why = "the request is still too large without its older exchanges"
-		}
-		return nil, c.refusal(last.RenderedBytes, why)
+		return nil, errUnreduced
 	}
 	next, err := c.merge(ctx, p.prior)
 	if err != nil {
@@ -543,7 +548,7 @@ func (c *condenser) condense(ctx context.Context, before tools.Measurement) ([]a
 		return nil, err
 	}
 	if !last.Fits {
-		return nil, c.refusal(last.RenderedBytes, "the content that must stay exact is still too large")
+		return nil, errUnreduced
 	}
 	return done(hist, last)
 }

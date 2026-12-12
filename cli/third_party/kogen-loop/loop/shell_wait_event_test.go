@@ -55,7 +55,15 @@ func TestSessionShellWaitEventsCarryYieldAndBound(t *testing.T) {
 	}
 	s.tools.ShellAfter = func(wait time.Duration) <-chan time.Time {
 		if wait == 45*time.Second {
-			return yieldAfter(t, root, "ready")(wait)
+			fire := make(chan time.Time, 1)
+			go func() {
+				<-yieldAfter(t, root, "ready")(wait)
+				// The child can write ready before StartCaptured records its
+				// spawn instant. LiveGroups joins that startup critical section.
+				s.tools.Session.LiveGroups()
+				fire <- time.Now()
+			}()
+			return fire
 		}
 		fire := make(chan time.Time, 1)
 		fire <- time.Now()

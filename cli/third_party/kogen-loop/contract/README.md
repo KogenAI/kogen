@@ -63,7 +63,7 @@ Each is asserted so that changing it fails the suite:
 - `provider-cache-key`: `Client.Body` of a `chatgpt` request with a `CacheID` of at most 64 characters carries it as `prompt_cache_key` and has no `prompt_cache_options` (`TestProviderCacheKey`).
 - `provider-cache-id-format`: `provider.NewCacheID()` matches `^conversation-[0-9a-f]{16}$` and `provider.MaxCacheID` is 64 (`TestProviderCacheIDFormat`).
 - `provider-usage-line`: `provider.Usage{Input: 100, Cached: 0, Output: 20, Reasoning: 5}.Line()` is `input=100 cached=0 output=20 reasoning=5` (`TestProviderUsageLine`).
-- `provider-input-budget`: `tools.Measure` of a body of 524288 bytes has `InputBudgetBytes` 524288, `OutputReserveTokens` 131072 and `Fits` true; one byte more does not fit (`TestMeasureAgainstTheInputBudget`).
+- `provider-input-budget`: `tools.Measure` of a body of 1638400 bytes has `InputBudgetBytes` 1638400, `OutputReserveTokens` 131072 and `Fits` true; one byte more does not fit (`TestMeasureAgainstTheInputBudget`).
 - `provider-response-budget`: `provider.ResponseBudget` is 30 minutes and `provider.NewClient("").ResponseBudget` is 0 (`TestProviderResponseBudget`).
 - `provider-url-seam`: with `KOGEN_PROVIDER_URL` and `KOGEN_AUTH_URL` set to a loopback `httptest` server in the session environment, `Client.Respond` for `chatgpt` posts to `<url>/v1/responses`, accepts the SSE frames consumers' fakes write (`response.output_item.done`, then `response.completed` with usage) and returns the items and usage (`TestProviderRespondURLSeam`).
 - `provider-credentials`: a ChatGPT login written the way consumers seed it (`$HOME/.kogen/credentials/chatgpt.json`, mode 0600, in a 0700 `.kogen`, with `client_id` `oaiapp_fake`, `access_token`, `refresh_token`, a future `expires_at`, `scope` and `email`) is usable (`TestProviderRespondCredentialsFile`).
@@ -150,7 +150,6 @@ One row per member: the consumers that use it, the consumer sources its cases we
 | `provider.Info.Models` | kogen-setup | `kogen-setup/setup/init_route.go` | `TestProviderCatalog` |
 | `provider.Info.Name` | kogen, kogen-setup | `kogen/cli/readiness/readiness.go` | `TestProviderCatalog`, `TestProviderRoleSelectsTheProvider` |
 | `provider.Input.Reader` | kogen | `kogen/cli/native.go` | `TestProviderLoginSavesKeysAndTokens`, `TestProviderLoginWithBaseURLBindsTheKeyToItsOrigin` |
-| `provider.InputBudgetBytes` | kogen-shaping | `kogen-shaping/shape/contract.go` | `TestMeasureAgainstTheInputBudget` |
 | `provider.KnownUsage` | kogen-build | `kogen-build/build/records_test.go` | `TestLoopUsageState`, `TestProviderKnownUsage` |
 | `provider.KnownUsage.Cached` | kogen-executor, kogen-build | `kogen-build/build/cache_id_test.go` | `TestLoopUsageState`, `TestProviderKnownUsage`, `TestProviderRespondURLSeam` |
 | `provider.KnownUsage.Input` | kogen-executor, kogen-build | `kogen-build/build/cache_id_test.go` | `TestLoopUsageState`, `TestProviderKnownUsage`, `TestProviderRespondURLSeam` |
@@ -163,6 +162,7 @@ One row per member: the consumers that use it, the consumer sources its cases we
 | `provider.Name` | kogen-executor, kogen-review | `kogen-executor/core/state.go`, `kogen-review/review/independent.go` | `TestProviderRoleSelectsTheProvider` |
 | `provider.NewCache` | kogen-shaping, kogen-build | `kogen-build/build/build.go`, `kogen-shaping/shape/helper_test.go` | `TestProviderCacheIdentityPerScope` |
 | `provider.NewCacheID` | kogen-shaping, kogen-setup, kogen-build | `kogen-shaping/shape/conversation.go`, `kogen-build/build/context.go` | `TestProviderCacheIDFormat` |
+| `provider.InputBudgetBytes` | kogen-shaping | `kogen-shaping/shape/contract.go` | `TestMeasureAgainstTheInputBudget` |
 | `provider.NewClient` | kogen, kogen-executor, kogen-shaping, kogen-setup, kogen-review, kogen-build | `kogen-executor/agent/budget_test.go`, `kogen/cli/compatible_login_test.go`, `kogen/cli/native.go`, `kogen/cli/response_budget_test.go` | `TestProviderCacheIdentityPerScope`, `TestProviderCacheKey`, `TestProviderLoginSavesKeysAndTokens`, `TestProviderLoginWithBaseURLBindsTheKeyToItsOrigin`, `TestProviderRespondWithoutALoginSendsNothing`, `TestProviderResponseBudget`, `TestProviderToolChoice` |
 | `provider.Observer` | kogen-shaping | `kogen-shaping/shape/evidence.go` | `TestProviderRespondURLSeam` |
 | `provider.OfficialText` | kogen | `kogen/cli/native.go` | `TestProviderRoleSelectsTheProvider` |
@@ -284,7 +284,7 @@ One row per member: the consumers that use it, the consumer sources its cases we
 | `tools.ImageEntries` | kogen-build | `kogen-build/build/material.go` | `TestImageToolDeliversPixelsAndEvents`, `TestToolsRepoRunsTheGitOfTheCaller` |
 | `tools.ImageEntry` | kogen-build | `kogen-build/build/material.go` | `TestToolsRepoRunsTheGitOfTheCaller` |
 | `tools.ImageEntry.Meta` | kogen-build | `kogen-build/build/material.go` | `TestImageToolDeliversPixelsAndEvents`, `TestToolsRepoRunsTheGitOfTheCaller` |
-| `tools.InputBudgetBytes` | kogen, kogen-shaping, kogen-review, kogen-build | `kogen/cli/research_removal_test.go` | `TestMeasureAgainstTheInputBudget` |
+| `tools.InputBudgetBytes` | kogen-shaping, kogen-review, kogen-build | `kogen-shaping/shape/scope.go`, `kogen-shaping/shape/window.go`, `kogen-shaping/shape/probe_output.go`, `kogen-review/review/parts.go`, `kogen-build/build/material.go` | `TestMeasureAgainstTheInputBudget` |
 | `tools.ListFilesTool` | kogen, kogen-executor, kogen-shaping | `kogen-executor/agent/defs_test.go`, `kogen-executor/agent/git_test.go`, `kogen-executor/agent/tools_test.go`, `kogen/cli/research_removal_test.go` | `TestDefinitionsOfTheGenericTools`, `TestToolsListAndSearchThroughGit`, `TestToolsRefuseNamesThatAreNotEnabled`, `TestToolsRepoRunsTheGitOfTheCaller` |
 | `tools.Measure` | kogen, kogen-shaping, kogen-build | `kogen-shaping/shape/window_test.go`, `kogen/cli/research_removal_test.go` | `TestMeasureAgainstTheInputBudget` |
 | `tools.Measurement` | kogen-build | `kogen-build/build/review_budget_test.go` | `TestMeasureAgainstTheInputBudget` |

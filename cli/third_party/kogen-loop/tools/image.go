@@ -30,7 +30,7 @@ const (
 	maxImageDimension = 2048
 )
 
-// Context budget of a request that carries images (the working-context measure).
+// InputBudgetBytes is the fixed consumer ceiling; OutputReserveTokens is used in measurement.
 const (
 	InputBudgetBytes    = provider.InputBudgetBytes
 	OutputReserveTokens = provider.OutputReserveTokens
@@ -340,7 +340,7 @@ func ImageEntries(input []any) []ImageEntry {
 	return entries
 }
 
-// Measurement is the rendered size of a request against the context budget.
+// Measurement is the rendered size of a request against the input target.
 type Measurement struct {
 	RenderedBytes       int
 	InputBudgetBytes    int
@@ -348,37 +348,38 @@ type Measurement struct {
 	Fits                bool
 }
 
-// Measure sizes the complete JSON body against the global ceiling and, when a role
-// is supplied, any smaller documented family bound. Unknown families remain unknown.
+// Measure sizes the complete JSON body against the default target or, when a role
+// is supplied, the model target lowered by its documented input/context bounds.
 func Measure(body map[string]any, role ...provider.Role) (Measurement, error) {
 	enc, err := encodeJSON(body)
 	if err != nil {
 		return Measurement{}, err
 	}
-	limit := InputBudgetBytes
+	limit := provider.DefaultInputBudgetBytes
 	if len(role) > 0 {
 		limit = provider.RequestInputBytes(role[0])
 	}
 	return Measurement{len(enc), limit, OutputReserveTokens, len(enc) <= limit}, nil
 }
 
-// GuardImages refuses a request body that carries images and does not fit the context
-// budget: the frozen pixels stay in the conversation and cannot be dropped to make room.
-func GuardImages(body map[string]any, owner string) error {
+// GuardImages refuses a request body carrying images only past the selected model's
+// documented context. Frozen pixels stay in the conversation and cannot be dropped.
+func GuardImages(body map[string]any, owner string, role provider.Role) error {
 	input, _ := body["input"].([]any)
 	if len(ImageEntries(input)) == 0 {
 		return nil
 	}
-	m, err := Measure(body)
+	m, err := Measure(body, role)
 	if err != nil {
 		return err
 	}
-	if m.Fits {
+	p := provider.ResolveProfile(role)
+	if p == nil || p.Limits.Context == nil || m.RenderedBytes <= *p.Limits.Context {
 		return nil
 	}
 	return sys.Fail("candidate", "context_budget_exceeded",
-		fmt.Sprintf("%s: measured/mandatory %d bytes; ceiling %d; reserve %d tokens. Frozen pixels retained in conversation. Use external image preparation or ordinary Refine and new exact approval.",
-			owner, m.RenderedBytes, InputBudgetBytes, OutputReserveTokens), 1)
+		fmt.Sprintf("%s: measured/mandatory %d bytes; model context %d. Frozen pixels retained in conversation. Use external image preparation or ordinary Refine and new exact approval.",
+			owner, m.RenderedBytes, *p.Limits.Context), 1)
 }
 
 // ReadEvent is the image_read event of an image tool result, or nil for any other result:

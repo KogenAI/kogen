@@ -451,47 +451,70 @@ func direct(t *testing.T, w *world, f *fakeProvider) *loop.Direct {
 	}
 }
 
-func TestOverBudgetRefusalComesBeforeAnyRequestAndTheInputIsNeverClipped(t *testing.T) {
+func TestContextRefusalComesBeforeAnyRequestAndTheInputIsNeverClipped(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).signIn()
-	f := newFakeProvider(t, []exchange{{Items: []map[string]any{message("never")}}})
+	f := newFakeProvider(t, []exchange{{Items: []map[string]any{message("ok")}}})
 	d := direct(t, w, f)
 	rd := roundWith(t, w)
+	rd.Role.Model = "gpt-6.1-sol"
 	rd.Tools = nil
+	limit := *provider.ResolveProfile(rd.Role).Limits.Context
 	var hooked int
-	_, err := loop.Run(context.Background(), rd, []any{userMessage(strings.Repeat("a", provider.InputBudgetBytes+1))}, d,
+	_, err := loop.Run(context.Background(), rd, []any{userMessage(strings.Repeat("a", limit+1))}, d,
 		loop.Hooks{AfterResponse: func(context.Context, *provider.Response, []any) error { hooked++; return nil }})
 	se, ok := sys.AsError(err)
-	if !ok || se.Class != "loop" || se.Reason != api.ErrContextBudget {
+	if !ok || se.Class != "loop" || se.Reason != api.ErrContextBudget || se.Exit != 1 {
 		t.Fatalf("error %v", err)
 	}
 	if len(f.requests()) != 0 || hooked != 0 {
 		t.Errorf("%d requests, %d responses", len(f.requests()), hooked)
 	}
-	// Just under the budget goes through whole.
-	rd2 := roundWith(t, w)
-	rd2.Tools = nil
-	small := strings.Repeat("a", provider.InputBudgetBytes/2)
-	res, err := loop.Run(context.Background(), rd2, []any{userMessage(small)}, d, loop.Hooks{})
+	// Above the target but inside the documented context goes through whole.
+	text := strings.Repeat("a", provider.RequestInputBytes(rd.Role)+1)
+	res, err := loop.Run(context.Background(), rd, []any{userMessage(text)}, d, loop.Hooks{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := res.Input[0].(map[string]any); m["content"] != small {
-		t.Error("the input was clipped")
+	if len(f.requests()) != 1 || res.Input[0].(map[string]any)["content"] != text ||
+		f.requests()[0]["input"].([]any)[0].(map[string]any)["content"] != text {
+		t.Error("the input was clipped or not sent")
 	}
 }
 
 func TestFailOverBudgetZeroValueMeasuresTheRenderedRequest(t *testing.T) {
 	t.Parallel()
-	r := loop.Request{Role: provider.Role{Provider: "chatgpt", Model: "m", Effort: "e"}, Instructions: "i", Tools: []any{}}
-	r.Input = []any{userMessage("small")}
-	if got, err := (loop.FailOverBudget{}).Prepare(context.Background(), r); err != nil || len(got) != 1 {
-		t.Errorf("%v %v", got, err)
-	}
-	r.Input = []any{userMessage(strings.Repeat("a", provider.InputBudgetBytes))}
-	_, err := (loop.FailOverBudget{}).Prepare(context.Background(), r)
-	if se, ok := sys.AsError(err); !ok || se.Reason != "context_budget_exceeded" || se.Class != "loop" {
-		t.Errorf("%v", err)
+	for _, model := range []string{"m", "gpt-6.1-sol"} {
+		r := loop.Request{Role: provider.Role{Provider: "chatgpt", Model: model, Effort: "e"}, Instructions: "i", Tools: []any{}}
+		client := provider.NewClient("")
+		measure := func() int {
+			m, err := tools.Measure(client.Body(provider.Request{Role: r.Role, Instructions: r.Instructions, Input: r.Input, Tools: r.Tools}), r.Role)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return m.RenderedBytes
+		}
+		r.Input = []any{userMessage("")}
+		overhead := measure()
+		limit := provider.DefaultInputBudgetBytes
+		if p := provider.ResolveProfile(r.Role); p != nil {
+			limit = *p.Limits.Context
+		}
+		for _, delta := range []int{-1, 0, 1} {
+			r.Input = []any{userMessage(strings.Repeat("a", limit-overhead+delta))}
+			if got := measure(); got != limit+delta {
+				t.Fatalf("rendered %d, want %d", got, limit+delta)
+			}
+			got, err := (loop.FailOverBudget{}).Prepare(context.Background(), r)
+			if model == "m" || delta <= 0 {
+				if err != nil || !reflect.DeepEqual(got, r.Input) {
+					t.Errorf("%s %+d: input changed or refused: %v", model, delta, err)
+				}
+			} else if se, ok := sys.AsError(err); !ok || se.Reason != api.ErrContextBudget || se.Class != "loop" || se.Exit != 1 ||
+				!strings.Contains(se.Detail, fmt.Sprintf("%d bytes exceeds model context %d", limit+delta, limit)) {
+				t.Errorf("%s %+d: %v", model, delta, err)
+			}
+		}
 	}
 }
 

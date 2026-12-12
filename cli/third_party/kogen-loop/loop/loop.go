@@ -34,10 +34,10 @@ type Requester interface {
 	Request(ctx context.Context, r Request) (*provider.Response, []any, error)
 }
 
-// FailOverBudget measures the complete rendered request and
-// refuses one that exceeds the role's input budget (provider.InputBudgetBytes, or a smaller
-// documented bound of the model family) with loop/context_budget_exceeded, before anything is
-// sent. It never clips the input. Direct applies it to what remains after condensation.
+// FailOverBudget measures the complete rendered request and refuses one that exceeds
+// the role's documented model context, with loop/context_budget_exceeded, before
+// anything is sent. An undocumented context never causes a size refusal. It never
+// clips the input. Direct applies it to what remains after condensation.
 //
 // Client, Cache and CacheID only make the measured body the body that will be sent (cache
 // identity placement); Direct fills them in. The zero value works on its own.
@@ -47,7 +47,7 @@ type FailOverBudget struct {
 	CacheID string
 }
 
-// Prepare returns r.Input unchanged when the request fits.
+// Prepare returns r.Input unchanged when the request fits the model context.
 func (p FailOverBudget) Prepare(ctx context.Context, r Request) ([]any, error) {
 	if _, ok := provider.Lookup(r.Role.Provider); !ok {
 		// Respond refuses an unknown provider with its own error; there is nothing to measure.
@@ -65,11 +65,13 @@ func (p FailOverBudget) Prepare(ctx context.Context, r Request) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := m.InputBudgetBytes
-	if m.RenderedBytes > limit {
-		return nil, sys.Fail(api.ErrClassLoop, api.ErrContextBudget, fmt.Sprintf(
-			"%s: complete next request %d bytes exceeds %d; reserve %d tokens. Nothing was sent and nothing was clipped.",
-			ownerLabel(r.Owner), m.RenderedBytes, limit, m.OutputReserveTokens), 1)
+	if profile := provider.ResolveProfile(r.Role); profile != nil && profile.Limits.Context != nil {
+		limit := *profile.Limits.Context
+		if m.RenderedBytes > limit {
+			return nil, sys.Fail(api.ErrClassLoop, api.ErrContextBudget, fmt.Sprintf(
+				"%s: complete next request %d bytes exceeds model context %d. Nothing was sent and nothing was clipped.",
+				ownerLabel(r.Owner), m.RenderedBytes, limit), 1)
+		}
 	}
 	return r.Input, nil
 }
@@ -82,11 +84,11 @@ func ownerLabel(owner string) string {
 }
 
 // Direct is the provider-backed Requester (provider.Client.Respond). A request that fits is sent
-// unchanged. An over-budget request is first condensed: older complete exchanges are summarized
+// unchanged. An over-target request is first condensed: older complete exchanges are summarized
 // with bounded summarization requests (same provider, role, credentials and transport, no tools)
 // while instructions, the original task, the user's messages and the recent exchanges stay
-// exact. A request that still cannot fit is refused before sending (FailOverBudget). It takes an
-// optional provider.Observer for attempt records.
+// exact. Only a request exceeding the documented model context is refused (FailOverBudget).
+// It takes an optional provider.Observer for attempt records.
 type Direct struct {
 	Client   *provider.Client
 	Session  *sys.Session
@@ -108,7 +110,7 @@ type Direct struct {
 	terminal []string
 }
 
-// Request condenses an over-budget request when it can, refuses one that cannot fit, then
+// Request condenses an over-target request when it can, checks the model context, then
 // sends it with provider.Client.Respond. It returns the response and the input it sent.
 func (d *Direct) Request(ctx context.Context, r Request) (*provider.Response, []any, error) {
 	if d.Session == nil {
@@ -149,7 +151,7 @@ func (d *Direct) prepare(ctx context.Context, r Request) ([]any, error) {
 	}
 	c.limit, c.reserve = m.InputBudgetBytes, m.OutputReserveTokens
 	if m.Fits {
-		return r.Input, nil
+		return guard.Prepare(ctx, r)
 	}
 	if countWork(split(r.Input, d.terminal)) == 0 {
 		return guard.Prepare(ctx, r)

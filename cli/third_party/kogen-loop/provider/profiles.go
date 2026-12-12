@@ -84,7 +84,10 @@ func ResolveProfile(r Role) *Profile {
 // UsableInputBytes bounds the conservative byte-as-token proxy by every known
 // input/context bound. The output reserve is accounting, not an extra wire allowance.
 func UsableInputBytes(l Limits) int {
-	n := InputBudgetBytes
+	n := l.Bytes
+	if n == 0 {
+		n = DefaultInputBudgetBytes
+	}
 	if l.Input != nil && *l.Input < n {
 		n = *l.Input
 	}
@@ -101,7 +104,7 @@ func RequestInputBytes(r Role) int {
 	if p := ResolveProfile(r); p != nil {
 		return UsableInputBytes(p.Limits)
 	}
-	return InputBudgetBytes
+	return DefaultInputBudgetBytes
 }
 
 // Compatibility describes qualification of a selection, not call success or access.

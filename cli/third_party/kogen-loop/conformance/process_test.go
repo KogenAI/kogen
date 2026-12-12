@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/KogenAI/kogen-loop/provider"
 )
 
 // runFixture plays a recorded case through the built CLI.
@@ -375,14 +377,37 @@ func TestLoginRequiredBeforeAnyRequest(t *testing.T) {
 	expectRefusal(t, r, f, "provider", "login", 1)
 }
 
-func TestOverBudgetRequestIsRefusedBeforeAnyRequest(t *testing.T) {
+func TestContextExceededIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t).signIn()
+	role := provider.Role{Provider: "chatgpt", Model: "gpt-6.1-sol", Effort: "medium"}
+	limit := *provider.ResolveProfile(role).Limits.Context
 	f := newFakeProvider(t, []exchange{{Items: []map[string]any{message("never")}}})
-	r := runCLI(t, w, f, w.task(map[string]any{"prompt": strings.Repeat("a", 600_000)}))
+	r := runCLI(t, w, f, w.task(map[string]any{
+		"role":   map[string]any{"provider": role.Provider, "model": role.Model, "effort": role.Effort, "base_url": ""},
+		"prompt": strings.Repeat("a", limit+1),
+	}))
 	expectRefusal(t, r, f, "loop", "context_budget_exceeded", 1)
+	if !strings.Contains(r.first("error")["detail"].(string), "model context "+strconv.Itoa(limit)) {
+		t.Errorf("refusal does not name the context size: %v", r.first("error"))
+	}
 	if r.first("round.ended") != nil || r.first("response") != nil {
 		t.Error("the refused request produced a response or ending")
+	}
+}
+
+func TestOverTargetRequestIsSentWhole(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t).signIn()
+	f := newFakeProvider(t, []exchange{{Items: []map[string]any{message("ok")}}})
+	text := strings.Repeat("a", 1_700_000)
+	r := runCLI(t, w, f, w.task(map[string]any{"prompt": text}))
+	if r.exit != 0 || len(f.requests()) != 1 {
+		t.Fatalf("exit %d, %d requests: %v", r.exit, len(f.requests()), r.events)
+	}
+	input := f.requests()[0]["input"].([]any)
+	if input[0].(map[string]any)["content"] != text {
+		t.Error("the input was changed")
 	}
 }
 

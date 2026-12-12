@@ -4,11 +4,11 @@ go 1.27.2
 
 require (
 	github.com/KogenAI/kogen-build v0.0.0-20261211132416-c3e914704d2e
-	github.com/KogenAI/kogen-coordinator v0.0.0-20261209010117-37cf8849aacc
+	github.com/KogenAI/kogen-coordinator v0.0.0-20261210135458-b61799af5ffe
 	github.com/KogenAI/kogen-executor v0.0.0-20261211144712-e442e450d5b9
 	github.com/KogenAI/kogen-loop v0.0.0
 	github.com/KogenAI/kogen-review v0.0.0-20261211185904-d7d7b113e849
-	github.com/KogenAI/kogen-setup v0.0.0-20261209183644-7899543c2189
+	github.com/KogenAI/kogen-setup v0.0.0-20261211192703-92b99aaa509d
 	github.com/KogenAI/kogen-shaping v0.0.0-20261211131805-26beaa52728e
 	github.com/KogenAI/kogen-verification v0.0.0-20261210212410-05aca22abd46
 )

@@ -19,6 +19,8 @@ The module has no third-party dependencies. `capabilities --json` works offline 
 
 ## Test
 
+Run `make check` as the one command before a change is finished.
+
 Tests use recorded or fake providers and do not require paid model calls:
 
 ```sh

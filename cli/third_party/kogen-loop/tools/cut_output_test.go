@@ -97,7 +97,7 @@ func TestANumberedSingleLineCustodyReadIsBoundedOnlyAtDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Text != "1\t"+original {
+	if out.Text != "1\t"+original+"\n(end_line 35 is past the end of "+path+"; line count: 1)" {
 		t.Fatalf("the read is %d bytes, want the whole original", len(out.Text))
 	}
 	checkDelivery(t, out.Text)

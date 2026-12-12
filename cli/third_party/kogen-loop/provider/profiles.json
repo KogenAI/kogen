@@ -17,7 +17,6 @@
         "context_tokens": 1050000,
         "max_input_tokens": 922000,
         "max_output_tokens": 128000,
-        "input_bytes": 524288,
         "reserve_tokens": 131072
       },
       "settings": {
@@ -107,7 +106,6 @@
         "context_tokens": 1000000,
         "max_input_tokens": null,
         "max_output_tokens": 128000,
-        "input_bytes": 524288,
         "reserve_tokens": 131072
       },
       "settings": {

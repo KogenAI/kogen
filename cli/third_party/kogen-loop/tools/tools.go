@@ -431,9 +431,18 @@ func (t *Tools) readFile(args map[string]any) Classified {
 	if msg != "" {
 		return badArg(args, "path", msg)
 	}
+	if path == "" {
+		return Classified{Text: "error: path is empty; give the path of a file to read", MalformedClass: api.MalformedMissingArgument}
+	}
 	start, hasStart, bad := lineArg(args, "start_line")
 	if bad != nil {
 		return *bad
+	}
+	if hasStart && start < 1 {
+		return Classified{
+			Text:           "error: start_line must be at least 1, got " + strconv.FormatInt(start, 10),
+			MalformedClass: api.MalformedWrongArgumentType,
+		}
 	}
 	end, hasEnd, bad := lineArg(args, "end_line")
 	if bad != nil {
@@ -458,11 +467,17 @@ func (t *Tools) readFile(args map[string]any) Classified {
 		return Classified{Text: EmptyFileText}
 	case err == nil:
 		text := string(data)
-		if lines := lineCount(text); hasStart && from > lines {
+		lines := lineCount(text)
+		if hasStart && from > lines {
 			return Classified{Text: "(start_line " + strconv.FormatInt(from, 10) + " is past the end of " + path +
 				"; line count: " + strconv.FormatInt(lines, 10) + ")"}
 		}
-		return Classified{Text: numbered(text, args["start_line"], args["end_line"])}
+		result := numbered(text, args["start_line"], args["end_line"])
+		if hasEnd && end > lines {
+			result += "\n(end_line " + strconv.FormatInt(end, 10) + " is past the end of " + path +
+				"; line count: " + strconv.FormatInt(lines, 10) + ")"
+		}
+		return Classified{Text: result}
 	case refusal(path, err) != "":
 		return failed(api.ToolErrorOutsideRoot, refusal(path, err))
 	case isErrno(err, syscall.ENOENT):
@@ -586,6 +601,10 @@ func (t *Tools) writeFile(args map[string]any) Classified {
 // is read or changed: the absolute path, or the refused call. write_file and replace_text
 // share it so the two cannot drift.
 func (t *Tools) writeDestination(path string) (string, *Classified) {
+	if path == "" {
+		c := failed(api.ToolErrorFile, "error: path is empty; give the file to write")
+		return "", &c
+	}
 	abs, rel, err := t.resolveWrite(path)
 	if err != nil {
 		c := failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
@@ -634,16 +653,25 @@ func (t *Tools) replaceText(args map[string]any) Classified {
 	if msg != "" {
 		return badArg(args, "new_text", msg)
 	}
+	if oldText == "" {
+		return failed(api.ToolErrorFile, "error: "+path+": old_text must not be empty")
+	}
 	abs, refused := t.writeDestination(path)
 	if refused != nil {
 		return *refused
 	}
+	if info, err := os.Stat(abs); err == nil && info.Mode().IsRegular() && info.Size() > maxReadFileBytes {
+		return failed(api.ToolErrorFile, fmt.Sprintf("error: file too large to edit: %s is %d bytes; the limit is %d bytes", path, info.Size(), maxReadFileBytes))
+	}
 	data, err := os.ReadFile(abs)
+	if isErrno(err, syscall.ENOENT) {
+		return failed(api.ToolErrorNotFound, "error: "+path+" does not exist")
+	}
 	if err != nil {
 		return failed(api.ToolErrorFile, "error: "+path+": "+reason(err))
 	}
-	if oldText == "" {
-		return failed(api.ToolErrorFile, "error: "+path+": old_text must not be empty")
+	if slices.Contains(data, 0) || !utf8.Valid(data) {
+		return failed(api.ToolErrorFile, "error: "+path+": binary file (contains a NUL byte or is not valid UTF-8); not edited")
 	}
 	content := string(data)
 	switch n := strings.Count(content, oldText); n {
@@ -653,6 +681,10 @@ func (t *Tools) replaceText(args map[string]any) Classified {
 		if strings.Count(normalized, oldText) == 1 {
 			line := 1 + strings.Count(normalized[:strings.Index(normalized, oldText)], "\n")
 			text += "; file uses CRLF line endings; match starting at line " + strconv.Itoa(line) + "; use \"\\r\\n\" for line breaks in old_text"
+		}
+		if trimmed := strings.Trim(oldText, " \t\n"); trimmed != "" && strings.Count(content, trimmed) == 1 {
+			line := 1 + strings.Count(content[:strings.Index(content, trimmed)], "\n")
+			text += "; old_text matches once without its leading and trailing whitespace, starting at line " + strconv.Itoa(line) + "; remove that whitespace from old_text"
 		}
 		return failed(api.ToolErrorFile, text)
 	case 1:
@@ -1001,6 +1033,9 @@ func (t *Tools) listFiles(args map[string]any) Classified {
 	case res.Status != 0:
 		return failed(api.ToolErrorGit, gitFailure(res))
 	case res.Stdout == "":
+		if len(spec) != 0 {
+			return Classified{Text: "(no files under " + args["path"].(string) + ")"}
+		}
 		return Classified{Text: "(no files)"}
 	}
 	names := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
@@ -1042,11 +1077,20 @@ func (t *Tools) searchText(args map[string]any) Classified {
 		if text := trimTrailing(renderMatches(res.Stdout, re)); text != "" {
 			return Classified{Text: text}
 		}
-		return Classified{Text: "(no matches)"}
+		return Classified{Text: noMatches(pattern, args)}
 	case res.Status == 1:
-		return Classified{Text: "(no matches)"}
+		return Classified{Text: noMatches(pattern, args)}
 	}
 	return failed(api.ToolErrorGit, gitFailure(res))
+}
+
+// noMatches answers a search that found nothing, naming the pattern and, when the call gave a
+// non-empty path, the path, both exactly as supplied.
+func noMatches(pattern string, args map[string]any) string {
+	if path, _ := args["path"].(string); path != "" {
+		return "(no matches for " + pattern + " under " + path + ")"
+	}
+	return "(no matches for " + pattern + ")"
 }
 
 type shellJob struct {

@@ -105,7 +105,7 @@ func TestSessionRetriedRequestIsOneTurnModelMS(t *testing.T) {
 // Only response events carry model_ms, over a round that condenses its history once.
 func TestSessionOnlyResponseEventsCarryModelMS(t *testing.T) {
 	t.Parallel()
-	probes := make([]string, 20)
+	probes := make([]string, 60)
 	for i := range probes {
 		probes[i] = "probe"
 	}

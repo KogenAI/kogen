@@ -2,7 +2,6 @@ package loop
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -94,7 +93,7 @@ func rbBodyFits(t *testing.T, body map[string]any, role provider.Role) {
 		t.Fatal(err)
 	}
 	if !m.Fits {
-		t.Errorf("a request of %d bytes was sent over the %d-byte ceiling", m.RenderedBytes, m.InputBudgetBytes)
+		t.Errorf("a request of %d bytes was sent over the %d-byte target", m.RenderedBytes, m.InputBudgetBytes)
 	}
 }
 
@@ -110,8 +109,8 @@ func TestRequestBudgetBoundary(t *testing.T) {
 			_, r0, _, m0 := rbSetup(t, model)
 			base := m0(rbHistory(6, 100, 0))
 			limit := base.InputBudgetBytes
-			if limit > provider.InputBudgetBytes || limit != provider.RequestInputBytes(r0.Role) {
-				t.Fatalf("limit %d is not the repository ceiling or a smaller family bound", limit)
+			if limit > provider.DefaultInputBudgetBytes || limit != provider.RequestInputBytes(r0.Role) {
+				t.Fatalf("limit %d is not the repository target or a smaller family bound", limit)
 			}
 			// One byte of filler is one byte of the rendered request.
 			sizeAt := func(delta int) []any {
@@ -139,7 +138,6 @@ func TestRequestBudgetBoundary(t *testing.T) {
 			}
 
 			t.Run("limit+1 condenses and then fits", func(t *testing.T) {
-
 				t.Parallel()
 				d, r, p, measure := rbSetup(t, model, rbSummary("SUMMARY keeps FACT-001 to FACT-005"), rbOK)
 				r.Input = sizeAt(1)
@@ -176,22 +174,16 @@ func TestRequestBudgetBoundary(t *testing.T) {
 				}
 			})
 
-			t.Run("immutable content that cannot fit is refused without any request", func(t *testing.T) {
-
+			t.Run("immutable content above target is sent whole", func(t *testing.T) {
 				t.Parallel()
-				d, r, p, _ := rbSetup(t, model)
-				// The task alone fills the window; older exchanges exist but cannot make room.
+				d, r, p, _ := rbSetup(t, model, rbOK)
 				in := rbHistory(4, 100, 100)
 				in[0] = map[string]any{"role": "user", "content": strings.Repeat("a", limit)}
 				r.Input = in
 				d.Condensed = func(Condensation) { t.Error("condensed an irreducible request") }
-				_, _, err := d.Request(context.Background(), r)
-				se, ok := sys.AsError(err)
-				if !ok || se.Class != api.ErrClassLoop || se.Reason != api.ErrContextBudget {
-					t.Fatalf("error %v", err)
-				}
-				if n := len(p.requests()); n != 0 {
-					t.Errorf("%d requests were sent", n)
+				_, sent, err := d.Request(context.Background(), r)
+				if err != nil || !reflect.DeepEqual(sent, in) || len(p.requests()) != 1 {
+					t.Fatalf("error %v, %d requests, unchanged %v", err, len(p.requests()), reflect.DeepEqual(sent, in))
 				}
 			})
 		})
@@ -200,11 +192,10 @@ func TestRequestBudgetBoundary(t *testing.T) {
 
 func TestRequestBudgetFailures(t *testing.T) {
 	t.Parallel()
-	// eight exchanges of about 90 KB: far over the ceiling, and too large for one summary request.
-	big := func() []any { return rbHistory(8, 90_000, 90_000) }
+	// Eight exchanges exceed the default target and need multiple summary requests.
+	big := func() []any { return rbHistory(8, 300_000, 300_000) }
 
 	t.Run("summary requests fit, carry no tools and include the prior summary", func(t *testing.T) {
-
 		t.Parallel()
 		d, r, p, _ := rbSetup(t, "fixture-model", rbSummary("FIRST SUMMARY covers FACT-001"), rbSummary("SECOND SUMMARY"), rbOK)
 		r.Input = big()
@@ -237,7 +228,6 @@ func TestRequestBudgetFailures(t *testing.T) {
 	})
 
 	t.Run("a provider failure stops without sending the conversation", func(t *testing.T) {
-
 		t.Parallel()
 		// The script ends after zero answers: the provider refuses the summarization request.
 		d, r, p, _ := rbSetup(t, "fixture-model")
@@ -261,7 +251,6 @@ func TestRequestBudgetFailures(t *testing.T) {
 	})
 
 	t.Run("a failed chunk 2 discloses 2 requests and the chunk 1 usage", func(t *testing.T) {
-
 		t.Parallel()
 		d, r, p, _ := rbSetup(t, "fixture-model", rbSummaryUsage("SUMMARY ONE", 100, 10, 20, 5))
 		r.Input = big()
@@ -287,18 +276,15 @@ func TestRequestBudgetFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("an empty summary discloses 1 request and its usage", func(t *testing.T) {
-
+	t.Run("an empty summary discloses usage and sends original input", func(t *testing.T) {
 		t.Parallel()
-		d, r, _, _ := rbSetup(t, "fixture-model", rbSummaryUsage("  ", 64, 0, 3, 0))
+		d, r, p, _ := rbSetup(t, "fixture-model", rbSummaryUsage("  ", 64, 0, 3, 0), rbOK)
 		r.Input = big()
 		var disclosed []Condensation
 		d.Condensed = func(c Condensation) { disclosed = append(disclosed, c) }
-		_, _, err := d.Request(context.Background(), r)
-		se, ok := sys.AsError(err)
-		if !ok || se.Class != api.ErrClassLoop || se.Reason != api.ErrContextBudget ||
-			!strings.Contains(se.Detail, "the summarization request returned no summary") {
-			t.Fatalf("error %v", err)
+		_, sent, err := d.Request(context.Background(), r)
+		if err != nil || !reflect.DeepEqual(sent, r.Input) || len(p.requests()) != 2 {
+			t.Fatalf("error %v, %d requests, unchanged %v", err, len(p.requests()), reflect.DeepEqual(sent, r.Input))
 		}
 		if len(disclosed) != 1 || !disclosed[0].Failed || disclosed[0].Requests != 1 ||
 			disclosed[0].Usage.Input == nil || *disclosed[0].Usage.Input != 64 || disclosed[0].SummaryBytes != 0 {
@@ -307,7 +293,6 @@ func TestRequestBudgetFailures(t *testing.T) {
 	})
 
 	t.Run("cancellation stops at once", func(t *testing.T) {
-
 		t.Parallel()
 		hang := make(chan struct{})
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -339,59 +324,47 @@ func TestRequestBudgetFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("a summary that cannot be made shorter ends the attempt", func(t *testing.T) {
-
+	t.Run("an unshortenable summary sends original input", func(t *testing.T) {
 		t.Parallel()
-		huge := strings.Repeat("s", 200_000) // above the summary cap, so one merge is tried
+		huge := strings.Repeat("s", provider.DefaultInputBudgetBytes/4+1) // above the summary cap, so one merge is tried
 		d, r, p, _ := rbSetup(t, "fixture-model", rbSummary(huge), rbSummary(huge), rbOK)
 		r.Input = big()
-		_, _, err := d.Request(context.Background(), r)
-		var se *sys.Error
-		if !errors.As(err, &se) || se.Class != api.ErrClassLoop || se.Reason != api.ErrContextBudget {
-			t.Fatalf("error %v", err)
+		_, sent, err := d.Request(context.Background(), r)
+		if err != nil || !reflect.DeepEqual(sent, r.Input) {
+			t.Fatalf("error %v, unchanged %v", err, reflect.DeepEqual(sent, r.Input))
 		}
 		reqs := p.requests()
-		if len(reqs) != 2 {
-			t.Errorf("%d requests; want the summary and one merge, then a stop", len(reqs))
-		}
-		for _, b := range reqs {
-			if !rbIsSummaryRequest(b) {
-				t.Error("an unreduced request was sent")
-			}
+		if len(reqs) != 3 || !rbIsSummaryRequest(reqs[0]) || !rbIsSummaryRequest(reqs[1]) || rbIsSummaryRequest(reqs[2]) {
+			t.Fatalf("%d requests; want summary, merge and original conversation", len(reqs))
 		}
 	})
 
 	t.Run("an empty summary is not a finish", func(t *testing.T) {
-
 		t.Parallel()
 		d, r, p, _ := rbSetup(t, "fixture-model", func(s *olStream) { s.text(0, "  "); s.end() }, rbOK)
 		r.Input = big()
-		_, _, err := d.Request(context.Background(), r)
-		if se, ok := sys.AsError(err); !ok || se.Reason != api.ErrContextBudget {
-			t.Fatalf("error %v", err)
+		resp, sent, err := d.Request(context.Background(), r)
+		if err != nil || resp == nil || !reflect.DeepEqual(sent, r.Input) {
+			t.Fatalf("response %v, error %v", resp, err)
 		}
-		if n := len(p.requests()); n != 1 {
+		if n := len(p.requests()); n != 2 {
 			t.Errorf("%d requests", n)
 		}
 	})
 
-	t.Run("an exchange that cannot fit a summary request is refused", func(t *testing.T) {
-
+	t.Run("an exchange too large to summarize is sent whole", func(t *testing.T) {
 		t.Parallel()
 		in := rbHistory(3, 100, 100)
-		in = append(in[:3:3], rbExchange(9, provider.InputBudgetBytes)...) // older, alone over the ceiling
+		in = append(in[:3:3], rbExchange(9, provider.DefaultInputBudgetBytes)...)
 		in = append(in, rbExchange(10, 100)...)
-		d, r, p, measure := rbSetup(t, "fixture-model")
+		d, r, p, measure := rbSetup(t, "fixture-model", rbOK)
 		r.Input = in
 		if measure(in).Fits {
 			t.Fatal("fixture fits")
 		}
-		_, _, err := d.Request(context.Background(), r)
-		if se, ok := sys.AsError(err); !ok || se.Reason != api.ErrContextBudget {
-			t.Fatalf("error %v", err)
-		}
-		if n := len(p.requests()); n != 0 {
-			t.Errorf("%d requests were sent", n)
+		_, sent, err := d.Request(context.Background(), r)
+		if err != nil || !reflect.DeepEqual(sent, in) || len(p.requests()) != 1 {
+			t.Fatalf("error %v, %d requests, unchanged %v", err, len(p.requests()), reflect.DeepEqual(sent, in))
 		}
 	})
 }

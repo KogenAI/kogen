@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"os"
 	"path/filepath"
@@ -146,34 +147,38 @@ func TestOriginalBytesStayTypedThroughOutputCutDeletionAndCompleteJSONAccounting
 	}
 	empty["padding"] = ""
 	enc, _ := encodeJSON(empty)
-	for _, c := range []struct {
-		n    int
-		fits bool
-	}{{524_287, true}, {524_288, true}, {524_289, false}} {
+	role := provider.Role{Provider: "chatgpt", Model: "gpt-6.1-sol", Effort: "high"}
+	contextSize := *provider.ResolveProfile(role).Limits.Context
+	for _, n := range []int{1_638_399, 1_638_400, 1_638_401, contextSize - 1, contextSize, contextSize + 1} {
 		request := map[string]any{}
 		for k, v := range empty {
 			request[k] = v
 		}
-		request["padding"] = strings.Repeat("x", c.n-len(enc))
+		request["padding"] = strings.Repeat("x", n-len(enc))
 		m, err := Measure(request)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m != (Measurement{RenderedBytes: c.n, InputBudgetBytes: 524_288, OutputReserveTokens: 131_072, Fits: c.fits}) {
-			t.Errorf("measure at %d: %+v", c.n, m)
+		if m != (Measurement{RenderedBytes: n, InputBudgetBytes: 1_638_400, OutputReserveTokens: 131_072, Fits: n <= 1_638_400}) {
+			t.Errorf("measure at %d: %+v", n, m)
 		}
-		err = GuardImages(request, "shape")
-		if c.fits && err != nil {
-			t.Errorf("guard at %d: %v", c.n, err)
+		err = GuardImages(request, "shape", role)
+		if n <= contextSize && err != nil {
+			t.Errorf("guard at %d: %v", n, err)
 		}
-		if !c.fits {
+		if n > contextSize {
 			e, ok := sys.AsError(err)
 			if !ok || e.Class != "candidate" || e.Reason != "context_budget_exceeded" || e.Exit != 1 {
-				t.Fatalf("guard at %d: %v", c.n, err)
+				t.Fatalf("guard at %d: %v", n, err)
 			}
-			wantDetail := "shape: measured/mandatory 524289 bytes; ceiling 524288; reserve 131072 tokens. Frozen pixels retained in conversation. Use external image preparation or ordinary Refine and new exact approval."
+			wantDetail := fmt.Sprintf("shape: measured/mandatory %d bytes; model context %d. Frozen pixels retained in conversation. Use external image preparation or ordinary Refine and new exact approval.", n, contextSize)
 			if e.Detail != wantDetail {
 				t.Errorf("detail %q", e.Detail)
+			}
+		}
+		for _, unknown := range []provider.Role{{Provider: "chatgpt", Model: "undocumented"}, {Provider: "supergrok", Model: "grok-5.0"}} {
+			if err := GuardImages(request, "shape", unknown); err != nil {
+				t.Errorf("undocumented context refused: %v", err)
 			}
 		}
 	}
@@ -184,11 +189,12 @@ func TestOriginalBytesStayTypedThroughOutputCutDeletionAndCompleteJSONAccounting
 
 func TestGuardIgnoresAConversationWithoutImages(t *testing.T) {
 	t.Parallel()
+	role := provider.Role{Provider: "chatgpt", Model: "gpt-6.1-sol", Effort: "high"}
 	huge := map[string]any{"input": []any{map[string]any{"type": "function_call_output", "call_id": "c", "output": strings.Repeat("x", 600_000)}}}
-	if err := GuardImages(huge, "build"); err != nil {
+	if err := GuardImages(huge, "build", role); err != nil {
 		t.Errorf("text-only request refused: %v", err)
 	}
-	if err := GuardImages(map[string]any{}, "build"); err != nil {
+	if err := GuardImages(map[string]any{}, "build", role); err != nil {
 		t.Errorf("no input: %v", err)
 	}
 }

@@ -110,7 +110,7 @@ type readLines struct {
 }
 
 // readLinesOf is the line numbers a read_file call's raw result covers, false for any other
-// result (another tool, an error, a notice, text that is not numbered read_file text).
+// result (another tool, an error, a notice alone, text that is not numbered read_file text).
 func (s *Session) readLinesOf(call tools.Call, raw string) (readLines, bool) {
 	if call.Name != tools.ReadFileTool {
 		return readLines{}, false
@@ -119,7 +119,13 @@ func (s *Session) readLinesOf(call tools.Call, raw string) (readLines, bool) {
 	if !ok {
 		return readLines{}, false
 	}
-	first, last, ok := tools.NumberedRange(raw)
+	// The EOF notice is not file content. Keep raw intact for cut offsets and delivery,
+	// but give the strict numbered parser only the numbered content preceding the notice.
+	content := raw
+	if i := strings.Index(raw, "\n(end_line "); i >= 0 {
+		content = raw[:i]
+	}
+	first, last, ok := tools.NumberedRange(content)
 	if !ok {
 		return readLines{}, false
 	}
@@ -132,10 +138,14 @@ func (s *Session) readLinesOf(call tools.Call, raw string) (readLines, bool) {
 	}
 	r := readLines{file: path, first: first, last: last}
 	if from, to, cut := tools.CutOmitted(raw); cut {
-		// Each line counts with the newline that ends it: the first omitted byte lies in the
-		// line after the newlines before it, the last omitted byte in the line after the
-		// newlines before that byte.
-		r.omitted = &[2]int{first + strings.Count(raw[:from], "\n"), first + strings.Count(raw[:to-1], "\n")}
+		// Intersect the actual cut with file content so the notice never adds a file line.
+		to = min(to, len(content))
+		if from < to {
+			// Each line counts with the newline that ends it: the first omitted byte lies in the
+			// line after the newlines before it, the last omitted byte in the line after the
+			// newlines before that byte.
+			r.omitted = &[2]int{first + strings.Count(content[:from], "\n"), first + strings.Count(content[:to-1], "\n")}
+		}
 	}
 	return r, true
 }
@@ -603,6 +613,9 @@ func (s *Session) persist(input []any, pending *terminalRef) error {
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(t); err != nil {
 		return fmt.Errorf("session transcript: %w", err)
+	}
+	if buf.Len() > transcriptLimit {
+		return fmt.Errorf("session transcript is %d bytes, more than the limit of %d bytes", buf.Len(), transcriptLimit)
 	}
 	return writeAtomic(s.cfg.Dir, transcriptName, buf.Bytes())
 }

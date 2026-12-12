@@ -273,7 +273,7 @@ func TestReadContainOtherTools(t *testing.T) {
 		{"default", map[string]any{"pattern": "needle"}, "src/a.txt:1:needle in src\ntop.txt:1:needle at top"},
 		{"folder", map[string]any{"pattern": "needle", "path": "src"}, "src/a.txt:1:needle in src"},
 		{"absolute folder", map[string]any{"pattern": "needle", "path": filepath.Join(w.root, "src")}, "src/a.txt:1:needle in src"},
-		{"no match", map[string]any{"pattern": "absent", "path": "src"}, "(no matches)"},
+		{"no match", map[string]any{"pattern": "absent", "path": "src"}, "(no matches for absent under src)"},
 	} {
 		t.Run("search_text "+c.name, func(t *testing.T) {
 			if got := run(t, tools, SearchTextTool, c.args); got != c.want {

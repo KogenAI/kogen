@@ -104,7 +104,11 @@ func CheckSeams(s *sys.Session) error {
 	return nil
 }
 
-// InputBudgetBytes is the inclusive ceiling of one complete next request.
+// DefaultInputBudgetBytes is the inclusive target of a complete request when the
+// model profile does not specify its own input target.
+const DefaultInputBudgetBytes = 1638400
+
+// InputBudgetBytes is the fixed ceiling for consumers' bounded prompts, not the request target.
 const InputBudgetBytes = 524288
 
 // OutputReserveTokens is conservative accounting, not a wire allowance.
@@ -245,14 +249,12 @@ func (c *Client) Respond(ctx context.Context, s *sys.Session, req Request, obs O
 	if err != nil {
 		return nil, err
 	}
-	limits := Limits{}
-	if p := ResolveProfile(req.Role); p != nil {
-		limits = p.Limits
-	}
-	limit := UsableInputBytes(limits)
-	if !FitsInputBytes(len(encoded), limits) {
-		return nil, sys.Fail("candidate", "context_budget_exceeded", "Complete next request "+itoa(int64(len(encoded)))+
-			" bytes exceeds "+itoa(int64(limit))+"; reserve 131072 tokens. Retain private source/replay; use external image preparation or ordinary Refine and new approval.", 1)
+	if p := ResolveProfile(req.Role); p != nil && p.Limits.Context != nil {
+		limit := *p.Limits.Context
+		if len(encoded) > limit {
+			return nil, sys.Fail("candidate", "context_budget_exceeded", "Complete next request "+itoa(int64(len(encoded)))+
+				" bytes exceeds model context "+itoa(int64(limit))+". Retain private source/replay; use external image preparation or ordinary Refine and new approval.", 1)
+		}
 	}
 	_, hasKey := rend.body["prompt_cache_key"]
 	ev := newEvidence(id, rend.mode, rend.boundaries, unsupported, req.Instructions, req.Input, req.Tools)

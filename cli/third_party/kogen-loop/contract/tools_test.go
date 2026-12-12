@@ -133,7 +133,7 @@ func TestToolsListAndSearchThroughGit(t *testing.T) {
 	if got := run(t, tl, tools.SearchTextTool, map[string]any{"pattern": "needle"}); got != "a.txt:1:needle\nnew.txt:1:needle again" {
 		t.Errorf("search_text: %q", got)
 	}
-	if got := run(t, tl, tools.SearchTextTool, map[string]any{"pattern": "absent"}); got != "(no matches)" {
+	if got := run(t, tl, tools.SearchTextTool, map[string]any{"pattern": "absent"}); got != "(no matches for absent)" {
 		t.Errorf("search_text without a match: %q", got)
 	}
 }
@@ -477,20 +477,26 @@ func TestDefinitionsOfTheGenericTools(t *testing.T) {
 }
 
 // TestMeasureAgainstTheInputBudget pins Measure and the budget constants: a body of exactly
-// 524288 bytes fits, one byte more does not. Adapted from kogen cli/research_removal_test.go and
+// 1638400 bytes fits, one byte more does not. Adapted from kogen cli/research_removal_test.go and
 // kogen-shaping shape/window_test.go.
 func TestMeasureAgainstTheInputBudget(t *testing.T) {
-	if tools.InputBudgetBytes != 524288 || tools.OutputReserveTokens != 131072 || provider.InputBudgetBytes != 524288 || provider.OutputReserveTokens != 131072 {
-		t.Fatalf("budget %d bytes, reserve %d tokens", tools.InputBudgetBytes, tools.OutputReserveTokens)
+	const providerCeiling int = provider.InputBudgetBytes
+	const reviewCeiling = tools.InputBudgetBytes
+	const probeOutputMaxBytes = 2 * tools.InputBudgetBytes
+	if providerCeiling != 524288 || reviewCeiling != 524288 || probeOutputMaxBytes != 1048576 {
+		t.Fatalf("consumer ceilings: provider=%d review=%d probe=%d", providerCeiling, reviewCeiling, probeOutputMaxBytes)
+	}
+	if provider.DefaultInputBudgetBytes != 1638400 || tools.OutputReserveTokens != 131072 || provider.OutputReserveTokens != 131072 {
+		t.Fatalf("budget %d bytes, reserve %d tokens", provider.DefaultInputBudgetBytes, tools.OutputReserveTokens)
 	}
 	// {"x":"<n a's>"} is n+8 bytes.
-	fit, err := tools.Measure(map[string]any{"x": strings.Repeat("a", 524288-8)})
-	if err != nil || fit.RenderedBytes != 524288 || fit.InputBudgetBytes != 524288 || fit.OutputReserveTokens != 131072 || !fit.Fits {
+	fit, err := tools.Measure(map[string]any{"x": strings.Repeat("a", 1638400-8)})
+	if err != nil || fit.RenderedBytes != 1638400 || fit.InputBudgetBytes != 1638400 || fit.OutputReserveTokens != 131072 || !fit.Fits {
 		t.Fatalf("at the ceiling: %+v (%v)", fit, err)
 	}
 	var m tools.Measurement = fit
-	over, err := tools.Measure(map[string]any{"x": strings.Repeat("a", 524288-7)})
-	if err != nil || over.RenderedBytes != 524289 || over.Fits || over.InputBudgetBytes != m.InputBudgetBytes {
+	over, err := tools.Measure(map[string]any{"x": strings.Repeat("a", 1638400-7)})
+	if err != nil || over.RenderedBytes != 1638401 || over.Fits || over.InputBudgetBytes != m.InputBudgetBytes {
 		t.Fatalf("one byte over: %+v (%v)", over, err)
 	}
 }

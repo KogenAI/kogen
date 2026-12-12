@@ -215,9 +215,9 @@ func TestRequestBudgetRetention(t *testing.T) {
 	const instructions = "RETENTION-INSTRUCTIONS: never lose a fact."
 	const task = "TASK-ONE: read every file and keep its fact."
 	const second = "TASK-TWO: a later user instruction that must stay verbatim."
-	const first, many = 3, 120
+	const first, many = 3, 220
 	w := newWorld(t).signIn()
-	rbSeed(w, many+first, 9000)
+	rbSeed(w, many+first, 15000)
 	// Round 1 reads three files and answers without a call; round 2 reads many more, then finishes.
 	p := newRBProvider(t, func(k int) []map[string]any {
 		switch {
@@ -331,7 +331,7 @@ func TestRequestBudgetKeepsTerminalFeedback(t *testing.T) {
 	const feedback = "FEEDBACK-TWO: review found a problem; fix it before finishing."
 	const first, many = 3, 120
 	w := newWorld(t).signIn()
-	rbSeed(w, many+first, 9000)
+	rbSeed(w, many+first, 15000)
 	p := newRBProvider(t, func(k int) []map[string]any {
 		switch {
 		case k <= first:
@@ -387,7 +387,7 @@ func TestRequestBudgetCLI(t *testing.T) {
 	const instructions = "CLI-INSTRUCTIONS: keep every fact and call tools until finished."
 	const prompt = "CLI-TASK: read all the files in order and keep their facts."
 	role := provider.Role{Provider: "chatgpt", Model: "fixture-model", Effort: "medium"}
-	for _, c := range []struct{ exchanges, size int }{{54, 12000}, {73, 9000}, {177, 6000}} {
+	for _, c := range []struct{ exchanges, size int }{{160, 12000}, {210, 9000}, {320, 6000}} {
 		t.Run(fmt.Sprintf("%d exchanges", c.exchanges), func(t *testing.T) {
 			t.Parallel()
 			w := newWorld(t).signIn()
